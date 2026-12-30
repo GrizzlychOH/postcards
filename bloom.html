@@ -346,6 +346,7 @@
         <a class="pill" href="./index.html" aria-label="Назад в галерею">← <span class="pill-label-hide-sm">Галерея</span></a>
       </div>
       <div class="hud-group">
+        <button class="pill" id="btn-music" type="button" aria-label="Включить музыку">♪</button>
         <button class="pill" id="btn-play" type="button">Пауза</button>
         <button class="pill" id="btn-replay" type="button" aria-label="Запустить сначала">Сначала</button>
         <button class="pill" id="btn-code" type="button" aria-controls="code-card" aria-expanded="true">Код</button>
@@ -499,8 +500,15 @@
       // ------------------------------------------------------------------
       // Flower configuration (6 concentric cupped layers + golden stamens)
       // ------------------------------------------------------------------
-      const TITLE_TEXT = "с тобой даже тишина цветёт";
-      const WORD = "люблю•тебя•";
+      // Custom text & audio from URL query params (safe textContent / canvas fillText only)
+      const urlParams = new URLSearchParams(window.location.search);
+      const rawTitle = (urlParams.get("title") || "").trim().slice(0, 64);
+      const rawWord = (urlParams.get("word") || "").trim().slice(0, 32);
+      const TITLE_TEXT = rawTitle || "с тобой даже тишина цветёт";
+      const WORD = rawWord
+        ? (rawWord.replace(/\s+/g, "•").replace(/•+$/g, "") + "•")
+        : "люблю•тебя•";
+      if (rawTitle) document.title = `${TITLE_TEXT} — ASCII Rose`;
       const CYCLE_SEC = 15.0;
       const DISSOLVE_START = 10.6;
 
@@ -1198,8 +1206,117 @@
         if (isContentVisible) ensureLoop();
       });
 
+      // Audio controller (custom ?audio=<url> with soft fade-in, or built-in ambient music box)
+      function isSafeAudioUrl(u) {
+        if (!u) return false;
+        if (/^\.\/media\/[A-Za-z0-9._-]+$/.test(u)) return true;
+        try {
+          const p = new URL(u, window.location.href);
+          return p.protocol === "https:" || p.hostname === "127.0.0.1" || p.hostname === "localhost";
+        } catch (_) {
+          return false;
+        }
+      }
+      const rawAudioUrl = (urlParams.get("audio") || "").trim();
+      const customAudioUrl = isSafeAudioUrl(rawAudioUrl) ? rawAudioUrl : "";
+      const btnMusic = document.getElementById("btn-music");
+      let musicOn = false;
+      let audioEl = null;
+      let audioFadeTimer = 0;
+      let webAudioCtx = null;
+      let ambientTimer = 0;
+
+      function syncMusicBtn() {
+        btnMusic.textContent = musicOn ? "♫" : "♪";
+        btnMusic.setAttribute("aria-label", musicOn ? "Выключить музыку" : "Включить музыку");
+        btnMusic.style.borderColor = musicOn ? "rgba(255, 111, 163, 0.55)" : "";
+      }
+
+      function startAmbient() {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!webAudioCtx) webAudioCtx = new AC();
+        if (webAudioCtx.state === "suspended") webAudioCtx.resume().catch(() => {});
+        const notes = [261.63, 311.13, 392.00, 466.16, 523.25, 392.00, 349.23, 466.16];
+        let step = 0;
+        const playNote = () => {
+          if (!musicOn || !webAudioCtx) return;
+          const now = webAudioCtx.currentTime;
+          const freq = notes[step % notes.length];
+          step++;
+          const osc = webAudioCtx.createOscillator();
+          const gain = webAudioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.06, now + 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+          osc.connect(gain);
+          gain.connect(webAudioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 2.5);
+        };
+        playNote();
+        clearInterval(ambientTimer);
+        ambientTimer = window.setInterval(playNote, 900);
+      }
+
+      function stopMusic() {
+        musicOn = false;
+        clearInterval(ambientTimer);
+        clearInterval(audioFadeTimer);
+        if (audioEl) {
+          audioEl.pause();
+        }
+        syncMusicBtn();
+      }
+
+      function startMusic(fromUserGesture) {
+        if (customAudioUrl) {
+          if (!audioEl) {
+            audioEl = new Audio(customAudioUrl);
+            audioEl.loop = true;
+            audioEl.preload = "auto";
+          }
+          audioEl.volume = 0.02;
+          const p = audioEl.play();
+          if (p && p.then) {
+            p.then(() => {
+              musicOn = true;
+              syncMusicBtn();
+              clearInterval(audioFadeTimer);
+              let vol = 0.02;
+              audioFadeTimer = window.setInterval(() => {
+                vol = Math.min(0.60, vol + 0.04);
+                audioEl.volume = vol;
+                if (vol >= 0.60) clearInterval(audioFadeTimer);
+              }, 80);
+            }).catch(() => {
+              if (!fromUserGesture) {
+                const once = () => {
+                  if (!musicOn) startMusic(true);
+                };
+                document.addEventListener("pointerdown", once, { once: true });
+              }
+            });
+          }
+        } else if (fromUserGesture) {
+          musicOn = true;
+          syncMusicBtn();
+          startAmbient();
+        }
+      }
+
+      btnMusic.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (musicOn) stopMusic();
+        else startMusic(true);
+      });
+      syncMusicBtn();
+      if (customAudioUrl) startMusic(false);
+
       // Initial render (static full bloom if prefers-reduced-motion, animated otherwise)
-      const params = new URLSearchParams(window.location.search);
+      const params = urlParams;
       if (params.get("gift") === "1") document.body.classList.add("is-gift");
       const tg = window.Telegram && window.Telegram.WebApp;
       if (tg) {
