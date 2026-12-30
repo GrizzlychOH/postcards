@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>3D ASCII Открытки</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      color-scheme: only dark;
+      --bg: #000000;
+      --surface: rgba(18, 19, 24, 0.78);
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f0f1f6;
+      --muted: rgba(226, 228, 240, 0.56);
+      --pink: #ff6fa3;
+      --sage: #8fdba0;
+      --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 22% 24%, rgba(214, 48, 114, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 78% 72%, rgba(76, 152, 102, 0.10) 0%, transparent 42%),
+        #000000;
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      min-height: 100dvh;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: max(40px, 7vh) 20px max(36px, 5vh);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+    }
+
+    header {
+      text-align: center;
+      max-width: 560px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-family: var(--mono);
+      font-size: clamp(24px, 4vw, 34px);
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      text-decoration: none;
+      color: inherit;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+    }
+
+    .card.rose:hover {
+      border-color: rgba(255, 111, 163, 0.45);
+      box-shadow: 0 28px 72px rgba(214, 48, 114, 0.16);
+    }
+
+    .card.lily:hover {
+      border-color: rgba(143, 219, 160, 0.45);
+      box-shadow: 0 28px 72px rgba(84, 164, 110, 0.14);
+    }
+
+    .card:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 3px;
+    }
+
+    .preview {
+      position: relative;
+      height: 290px;
+      background: #000;
+      overflow: hidden;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .preview iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      pointer-events: none;
+      background: #000;
+    }
+
+    .meta {
+      padding: 18px 20px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .title-group h2 {
+      margin: 0 0 4px;
+      font-size: 16.5px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .title-group p {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .cta {
+      flex: 0 0 auto;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .card.rose:hover .cta {
+      background: rgba(255, 111, 163, 0.18);
+      border-color: rgba(255, 111, 163, 0.45);
+    }
+
+    .card.lily:hover .cta {
+      background: rgba(143, 219, 160, 0.18);
+      border-color: rgba(143, 219, 160, 0.45);
+    }
+
+    .hints {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: rgba(210, 214, 228, 0.44);
+      text-align: center;
+    }
+
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+      .preview { height: 260px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <h1>3D ASCII Открытки</h1>
+      <p class="subtitle">
+        Интерактивные 3D-анимации из светящихся кириллических символов на чистом Canvas 2D — без зависимостей и сборки.
+      </p>
+    </header>
+
+    <section class="grid" aria-label="Доступные открытки">
+      <a class="card rose" href="./bloom.html">
+        <div class="preview">
+          <iframe src="./bloom.html?embed=1" title="Предпросмотр открытки с розой" loading="lazy" tabindex="-1"></iframe>
+        </div>
+        <div class="meta">
+          <div class="title-group">
+            <h2>С тобой даже тишина цветёт</h2>
+            <p>bloom.html · 3D-роза</p>
+          </div>
+          <span class="cta">Открыть →</span>
+        </div>
+      </a>
+
+      <a class="card lily" href="./lilies.html">
+        <div class="preview">
+          <iframe src="./lilies.html?embed=1" title="Предпросмотр открытки с лилиями" loading="lazy" tabindex="-1"></iframe>
+        </div>
+        <div class="meta">
+          <div class="title-group">
+            <h2>В твоём свете расцветает всё вокруг</h2>
+            <p>lilies.html · 3D-букет</p>
+          </div>
+          <span class="cta">Открыть →</span>
+        </div>
+      </a>
+    </section>
+
+    <p class="hints">Внутри открыток: мышь/палец — вращать · Space — пауза · R — сначала · C — окно кода</p>
+  </main>
+  <script>
+    (() => {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      const params = new URLSearchParams(window.location.search);
+      const startParam = (
+        params.get("tgWebAppStartParam") ||
+        (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
+        ""
+      ).toLowerCase();
+
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+          if (tg.initData) {
+            tg.setHeaderColor && tg.setHeaderColor("#000000");
+            tg.setBackgroundColor && tg.setBackgroundColor("#000000");
+          }
+        } catch (_) {}
+      }
+
+      if (startParam === "bloom" || startParam === "rose") {
+        window.location.replace("./bloom.html?gift=1");
+      } else if (startParam === "lilies" || startParam === "lily") {
+        window.location.replace("./lilies.html?gift=1");
+      }
+    })();
+  </script>
+</body>
+</html>
