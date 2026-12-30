@@ -325,6 +325,7 @@
         <a class="pill" href="./index.html" aria-label="Назад в галерею">← <span class="pill-label-hide-sm">Галерея</span></a>
       </div>
       <div class="hud-group">
+        <button class="pill" id="btn-music" type="button" aria-label="Включить музыку">♪</button>
         <button class="pill" id="btn-play" type="button">Пауза</button>
         <button class="pill" id="btn-replay" type="button" aria-label="Запустить сначала">Сначала</button>
         <button class="pill" id="btn-code" type="button" aria-controls="code-card" aria-expanded="true">Код</button>
@@ -474,9 +475,15 @@
       // ------------------------------------------------------------------
       // Procedural 3D Botanical Lily Bouquet Point Cloud
       // ------------------------------------------------------------------
-      const PHRASE = "ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО СИЯНИЕ МЕЧТА РЯДОМ ";
+      // Custom text & audio from URL query params (safe textContent / canvas fillText only)
+      const urlParams = new URLSearchParams(window.location.search);
+      const rawMsg = (urlParams.get("msg") || urlParams.get("caption") || "").trim().slice(0, 96);
+      const rawWord = (urlParams.get("word") || "").trim().slice(0, 64);
+      const CAPTION_TEXT = rawMsg || "В твоём свете расцветает всё вокруг.";
+      const PHRASE = rawWord ? `${rawWord.toUpperCase()} ` : "ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО СИЯНИЕ МЕЧТА РЯДОМ ";
       const PHRASE_CHARS = Array.from(PHRASE).map((ch) => (ch === " " ? " " : ch));
-      const AMBIENT_CHARS = Array.from("ЛЮБОВЬНЕЖНОСТЬТЕПЛОСИЯНИЕМЕЧТАРЯДОМ");
+      const cleanAmbient = Array.from(PHRASE.replace(/\s+/g, ""));
+      const AMBIENT_CHARS = cleanAmbient.length ? cleanAmbient : Array.from("ЛЮБОВЬНЕЖНОСТЬТЕПЛО");
       const MONO_FONT = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
 
       const CYCLE_SEC = 19.2;
@@ -874,6 +881,7 @@
 
       const wrapEl = document.getElementById("canvas-wrap");
       const captionEl = document.getElementById("caption");
+      captionEl.textContent = CAPTION_TEXT;
 
       const COLS = 114;
       const ROWS = 86;
@@ -1298,7 +1306,114 @@
         if (isContentVisible) ensureLoop();
       });
 
-      const params = new URLSearchParams(window.location.search);
+      // Audio controller (custom ?audio=<url> with soft fade-in, or built-in crystalline chime loop)
+      function isSafeAudioUrl(u) {
+        if (!u) return false;
+        if (/^\.\/media\/[A-Za-z0-9._-]+$/.test(u)) return true;
+        try {
+          const p = new URL(u, window.location.href);
+          return p.protocol === "https:" || p.hostname === "127.0.0.1" || p.hostname === "localhost";
+        } catch (_) {
+          return false;
+        }
+      }
+      const rawAudioUrl = (urlParams.get("audio") || "").trim();
+      const customAudioUrl = isSafeAudioUrl(rawAudioUrl) ? rawAudioUrl : "";
+      const btnMusic = document.getElementById("btn-music");
+      let musicOn = false;
+      let audioEl = null;
+      let audioFadeTimer = 0;
+      let webAudioCtx = null;
+      let ambientTimer = 0;
+
+      function syncMusicBtn() {
+        btnMusic.textContent = musicOn ? "♫" : "♪";
+        btnMusic.setAttribute("aria-label", musicOn ? "Выключить музыку" : "Включить музыку");
+        btnMusic.style.borderColor = musicOn ? "rgba(166, 227, 178, 0.55)" : "";
+      }
+
+      function startAmbient() {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!webAudioCtx) webAudioCtx = new AC();
+        if (webAudioCtx.state === "suspended") webAudioCtx.resume().catch(() => {});
+        const notes = [329.63, 392.00, 493.88, 587.33, 659.25, 493.88, 440.00, 587.33];
+        let step = 0;
+        const playNote = () => {
+          if (!musicOn || !webAudioCtx) return;
+          const now = webAudioCtx.currentTime;
+          const freq = notes[step % notes.length];
+          step++;
+          const osc = webAudioCtx.createOscillator();
+          const gain = webAudioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.055, now + 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
+          osc.connect(gain);
+          gain.connect(webAudioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 2.7);
+        };
+        playNote();
+        clearInterval(ambientTimer);
+        ambientTimer = window.setInterval(playNote, 960);
+      }
+
+      function stopMusic() {
+        musicOn = false;
+        clearInterval(ambientTimer);
+        clearInterval(audioFadeTimer);
+        if (audioEl) audioEl.pause();
+        syncMusicBtn();
+      }
+
+      function startMusic(fromUserGesture) {
+        if (customAudioUrl) {
+          if (!audioEl) {
+            audioEl = new Audio(customAudioUrl);
+            audioEl.loop = true;
+            audioEl.preload = "auto";
+          }
+          audioEl.volume = 0.02;
+          const p = audioEl.play();
+          if (p && p.then) {
+            p.then(() => {
+              musicOn = true;
+              syncMusicBtn();
+              clearInterval(audioFadeTimer);
+              let vol = 0.02;
+              audioFadeTimer = window.setInterval(() => {
+                vol = Math.min(0.60, vol + 0.04);
+                audioEl.volume = vol;
+                if (vol >= 0.60) clearInterval(audioFadeTimer);
+              }, 80);
+            }).catch(() => {
+              if (!fromUserGesture) {
+                const once = () => {
+                  if (!musicOn) startMusic(true);
+                };
+                document.addEventListener("pointerdown", once, { once: true });
+              }
+            });
+          }
+        } else if (fromUserGesture) {
+          musicOn = true;
+          syncMusicBtn();
+          startAmbient();
+        }
+      }
+
+      btnMusic.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (musicOn) stopMusic();
+        else startMusic(true);
+      });
+      syncMusicBtn();
+      if (customAudioUrl) startMusic(false);
+
+      const params = urlParams;
       if (params.get("gift") === "1") document.body.classList.add("is-gift");
       const tg = window.Telegram && window.Telegram.WebApp;
       if (tg) {
