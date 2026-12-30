@@ -1,6 +1,8 @@
-# Secrets & local config
+# Secrets & local runtime data
 .env
 .env.local
+bot_data.json
+media/
 
 # Python cache
 __pycache__/
