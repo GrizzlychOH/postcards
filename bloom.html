@@ -1,0 +1,1221 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>с тобой даже тишина цветёт — ASCII Rose</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      color-scheme: only dark;
+      --bg: #000000;
+      --card-bg: rgba(18, 18, 22, 0.88);
+      --card-border: rgba(255, 255, 255, 0.085);
+      --text: #ededf2;
+      --muted: rgba(235, 235, 245, 0.56);
+      --accent: #ff6fa3;
+      --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: max(18px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+      background:
+        radial-gradient(circle at 50% 44%, rgba(160, 18, 72, 0.09) 0%, rgba(0, 0, 0, 0) 48%),
+        #000000;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 100vw auto 100vh;
+    }
+
+    /* Subtle corner controls — dim when idle so postcard stays pure */
+    .hud {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+      opacity: 0.42;
+      transition: opacity 0.25s ease;
+    }
+
+    .stage:hover .hud-group,
+    .hud-group:focus-within,
+    .hud-group:hover {
+      opacity: 1;
+    }
+
+    .pill {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(18, 18, 24, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: rgba(242, 242, 248, 0.9);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .pill:hover {
+      background: rgba(34, 34, 44, 0.88);
+      border-color: rgba(255, 111, 163, 0.42);
+      color: #fff;
+    }
+
+    .pill:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Typed header */
+    .title-wrap {
+      flex: 0 0 auto;
+      margin-top: clamp(22px, 5vh, 52px);
+      min-height: 1.5em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .typed-title {
+      font-family: var(--mono);
+      font-size: clamp(15px, 2.7vw, 24px);
+      font-weight: 400;
+      letter-spacing: 0.03em;
+      color: rgba(245, 240, 244, 0.94);
+      text-shadow: 0 0 14px rgba(255, 130, 178, 0.20);
+      white-space: pre;
+      text-align: center;
+    }
+
+    .caret {
+      display: inline-block;
+      width: 1.5px;
+      height: 1.12em;
+      margin-left: 3px;
+      background: rgba(245, 240, 244, 0.92);
+      vertical-align: -0.16em;
+      box-shadow: 0 0 8px rgba(255, 180, 210, 0.45);
+      opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .caret {
+        animation: caret-blink 1.08s steps(2, jump-none) infinite;
+      }
+    }
+
+    @keyframes caret-blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.1; }
+    }
+
+    /* Center canvas container */
+    .canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      max-width: 780px;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .canvas-wrap:active {
+      cursor: grabbing;
+    }
+
+    canvas#scene {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Bottom macOS-style code window matching reference video */
+    .code-card {
+      flex: 0 0 auto;
+      width: min(500px, 100%);
+      border-radius: 14px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      box-shadow:
+        0 20px 56px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      overflow: hidden;
+      z-index: 5;
+      transition: opacity 0.28s ease, transform 0.28s ease, max-height 0.28s ease;
+    }
+
+    .code-card.is-hidden {
+      opacity: 0;
+      transform: translateY(18px);
+      pointer-events: none;
+      max-height: 0;
+      border-width: 0;
+      margin: 0;
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+      background: rgba(255, 255, 255, 0.018);
+    }
+
+    .dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 48px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .dot.red { background: #ff5f57; }
+    .dot.yellow { background: #febc2e; }
+    .dot.green { background: #28c840; }
+
+    .code-title {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: rgba(235, 235, 245, 0.56);
+      letter-spacing: 0.01em;
+    }
+
+    .code-close {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: rgba(235, 235, 245, 0.42);
+      font-size: 16px;
+      line-height: 1;
+      width: 48px;
+      text-align: right;
+      cursor: pointer;
+      padding: 0;
+      transition: color 0.18s ease;
+    }
+
+    .code-close:hover {
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .code-close:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .code-viewport {
+      position: relative;
+      height: 132px;
+      overflow: hidden;
+      padding: 10px 0;
+      mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    }
+
+    .code-scroll {
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 12px 0 8px;
+      font-family: var(--mono);
+      font-size: 10.6px;
+      line-height: 20px;
+      white-space: pre;
+      color: rgba(226, 226, 236, 0.84);
+      border-left: 2px solid transparent;
+      transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+    }
+
+    .code-line.active {
+      background: rgba(255, 255, 255, 0.065);
+      border-left-color: rgba(255, 118, 170, 0.75);
+      color: #ffffff;
+    }
+
+    .ln {
+      flex: 0 0 24px;
+      text-align: right;
+      margin-right: 12px;
+      color: rgba(160, 162, 180, 0.34);
+      font-size: 10px;
+    }
+
+    /* Syntax colors (inspired by One Dark / Tokyo Night) */
+    .tk-kw { color: #c792ea; }
+    .tk-fn { color: #82aaff; }
+    .tk-str { color: #c3e88d; }
+    .tk-num { color: #f78c6c; }
+    .tk-par { color: #ffcb6b; }
+    .tk-op { color: #89ddff; }
+    .tk-cmt { color: #676e95; font-style: italic; }
+
+    @media (max-width: 540px) {
+      .title-wrap { margin-top: 38px; }
+      .code-viewport { height: 118px; }
+      .code-line { font-size: 9.5px; height: 18px; line-height: 18px; }
+      .hud .pill-label-hide-sm { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .code-scroll { transition-duration: 0.01s; }
+    }
+
+    body.is-embed .hud,
+    body.is-embed .code-card,
+    body.is-embed .title-wrap {
+      display: none;
+    }
+    body.is-embed .stage {
+      padding: 8px;
+    }
+    body.is-gift .hud-group:first-child {
+      visibility: hidden;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage" aria-label="Анимированная открытка с цветущей 3D-розой из символов">
+    <nav class="hud" aria-label="Управление открыткой">
+      <div class="hud-group">
+        <a class="pill" href="./index.html" aria-label="Назад в галерею">← <span class="pill-label-hide-sm">Галерея</span></a>
+      </div>
+      <div class="hud-group">
+        <button class="pill" id="btn-play" type="button">Пауза</button>
+        <button class="pill" id="btn-replay" type="button" aria-label="Запустить сначала">Сначала</button>
+        <button class="pill" id="btn-code" type="button" aria-controls="code-card" aria-expanded="true">Код</button>
+      </div>
+    </nav>
+
+    <div class="title-wrap" aria-live="off">
+      <span class="typed-title" id="typed-title"></span><span class="caret" aria-hidden="true"></span>
+    </div>
+
+    <div class="canvas-wrap" id="canvas-wrap">
+      <canvas id="scene" role="img" aria-label="3D-цветок розы, собранный из повторяющихся символов «для тебя», медленно раскрывается, вращается в розовом свечении и рассыпается частицами вправо."></canvas>
+    </div>
+
+    <section class="code-card" id="code-card" aria-label="Иллюстративный код анимации bloom.py">
+      <div class="code-header">
+        <div class="dots" aria-hidden="true">
+          <span class="dot red"></span>
+          <span class="dot yellow"></span>
+          <span class="dot green"></span>
+        </div>
+        <span class="code-title">bloom.py — main()</span>
+        <button class="code-close" id="btn-code-close" type="button" aria-label="Скрыть окно кода">×</button>
+      </div>
+      <div class="code-viewport">
+        <div class="code-scroll" id="code-scroll"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // ------------------------------------------------------------------
+      // Reference code snippet displayed in the bottom card (synced to time)
+      // ------------------------------------------------------------------
+      const CODE_LINES = [
+        `<span class="tk-kw">import</span> math`,
+        ``,
+        `WORD <span class="tk-op">=</span> <span class="tk-str">"люблю тебя "</span>`,
+        `LAYERS <span class="tk-op">=</span> [(<span class="tk-num">3</span>,<span class="tk-num">.30</span>), (<span class="tk-num">4</span>,<span class="tk-num">.42</span>), (<span class="tk-num">5</span>,<span class="tk-num">.55</span>), (<span class="tk-num">5</span>,<span class="tk-num">.67</span>), (<span class="tk-num">6</span>,<span class="tk-num">.84</span>)]`,
+        ``,
+        `<span class="tk-kw">def</span> <span class="tk-fn">petal</span>(<span class="tk-par">layer, i, u, v, bloom</span>):`,
+        `    k, length <span class="tk-op">=</span> LAYERS[layer]`,
+        `    phi <span class="tk-op">=</span> <span class="tk-num">2</span> <span class="tk-op">*</span> math.pi <span class="tk-op">*</span> i <span class="tk-op">/</span> k <span class="tk-op">+</span> layer <span class="tk-op">*</span> <span class="tk-num">0.47</span>`,
+        `    tilt <span class="tk-op">=</span> mix(<span class="tk-num">0.08</span>, <span class="tk-num">0.32</span> <span class="tk-op">+</span> layer <span class="tk-op">*</span> <span class="tk-num">0.20</span>, ease(bloom))`,
+        `    a <span class="tk-op">=</span> tilt <span class="tk-op">+</span> curl(layer, bloom) <span class="tk-op">*</span> u <span class="tk-op">*</span> u`,
+        `    width <span class="tk-op">=</span> length <span class="tk-op">*</span> math.sin(math.pi <span class="tk-op">*</span> u) <span class="tk-op">**</span> <span class="tk-num">0.70</span>`,
+        `    <span class="tk-kw">return</span> rotate(phi, along(u <span class="tk-op">*</span> length, a), v <span class="tk-op">*</span> width)`,
+        ``,
+        `<span class="tk-kw">def</span> <span class="tk-fn">shade</span>(<span class="tk-par">normal, light=(<span class="tk-num">-0.48</span>, <span class="tk-num">-0.68</span>, <span class="tk-num">0.56</span>)</span>):`,
+        `    diffuse <span class="tk-op">=</span> max(<span class="tk-num">0.0</span>, dot(normal, light))`,
+        `    rim <span class="tk-op">=</span> (<span class="tk-num">1</span> <span class="tk-op">-</span> abs(normal.y)) <span class="tk-op">**</span> <span class="tk-num">2</span> <span class="tk-op">*</span> <span class="tk-num">0.38</span>`,
+        `    <span class="tk-kw">return</span> <span class="tk-num">0.10</span> <span class="tk-op">+</span> <span class="tk-num">0.78</span> <span class="tk-op">*</span> diffuse <span class="tk-op">+</span> rim`,
+        ``,
+        `<span class="tk-kw">def</span> <span class="tk-fn">render</span>(<span class="tk-par">screen, t</span>):`,
+        `    bloom <span class="tk-op">=</span> ease((t <span class="tk-op">-</span> <span class="tk-num">0.4</span>) <span class="tk-op">/</span> <span class="tk-num">4.3</span>)`,
+        `    zbuf <span class="tk-op">=</span> [[inf] <span class="tk-op">*</span> cols <span class="tk-kw">for</span> _ <span class="tk-kw">in</span> range(rows)]`,
+        `    <span class="tk-kw">for</span> layer, (k, _) <span class="tk-kw">in</span> enumerate(LAYERS):`,
+        `        <span class="tk-kw">for</span> i <span class="tk-kw">in</span> range(k):`,
+        `            <span class="tk-kw">for</span> u, v <span class="tk-kw">in</span> grid(<span class="tk-num">28</span>, <span class="tk-num">24</span>):`,
+        `                p, n <span class="tk-op">=</span> petal(layer, i, u, v, bloom), normal(p)`,
+        `                x, y, depth <span class="tk-op">=</span> project(p, yaw<span class="tk-op">=</span>t <span class="tk-op">*</span> <span class="tk-num">0.34</span>)`,
+        `                <span class="tk-kw">if</span> depth <span class="tk-op">&lt;</span> zbuf[y][x]:`,
+        `                    zbuf[y][x] <span class="tk-op">=</span> depth`,
+        `                    ch <span class="tk-op">=</span> WORD[(x <span class="tk-op">+</span> y <span class="tk-op">*</span> <span class="tk-num">3</span>) <span class="tk-op">%</span> len(WORD)]`,
+        `                    screen.put(x, y, ch, pink(shade(n)))`,
+        `    screen.glow(radius<span class="tk-op">=</span><span class="tk-num">6</span>, strength<span class="tk-op">=</span><span class="tk-num">0.58</span>)`,
+        ``,
+        `<span class="tk-kw">def</span> <span class="tk-fn">dissolve</span>(<span class="tk-par">screen, t</span>):`,
+        `    <span class="tk-kw">for</span> p <span class="tk-kw">in</span> screen.particles():`,
+        `        p.vx <span class="tk-op">+=</span> <span class="tk-num">60</span> <span class="tk-op">*</span> dt`,
+        `        p.x <span class="tk-op">+=</span> p.vx <span class="tk-op">*</span> dt`,
+        `        p.y <span class="tk-op">+=</span> math.sin(t <span class="tk-op">*</span> <span class="tk-num">3</span> <span class="tk-op">+</span> p.phase) <span class="tk-op">*</span> <span class="tk-num">18</span> <span class="tk-op">*</span> dt`,
+        `        p.fade(<span class="tk-num">1.7</span>)`,
+        ``,
+        `<span class="tk-kw">def</span> <span class="tk-fn">main</span>():`,
+        `    screen <span class="tk-op">=</span> Screen(title<span class="tk-op">=</span><span class="tk-str">"с тобой даже тишина цветёт"</span>)`,
+        `    <span class="tk-kw">while</span> screen.open:`,
+        `        t <span class="tk-op">=</span> screen.time <span class="tk-op">%</span> <span class="tk-num">15</span>`,
+        `        render(screen, t) <span class="tk-kw">if</span> t <span class="tk-op">&lt;</span> <span class="tk-num">10.6</span> <span class="tk-kw">else</span> dissolve(screen, t)`,
+        `        screen.flip(fps<span class="tk-op">=</span><span class="tk-num">60</span>)`,
+        ``,
+        `<span class="tk-kw">if</span> __name__ <span class="tk-op">==</span> <span class="tk-str">"__main__"</span>:`,
+        `    main()`,
+      ];
+
+      const codeScroll = document.getElementById("code-scroll");
+      const lineEls = CODE_LINES.map((html, idx) => {
+        const div = document.createElement("div");
+        div.className = "code-line";
+        div.innerHTML = `<span class="ln">${idx + 1}</span><span>${html || " "}</span>`;
+        codeScroll.appendChild(div);
+        return div;
+      });
+
+      let lastActiveLine = -1;
+      function updateCodeHighlight(t) {
+        let active;
+        if (t < 0.7) active = 3 + Math.min(2, Math.floor(t * 4));
+        else if (t < 2.4) active = 5 + Math.floor(((t - 0.7) / 1.7) * 7);
+        else if (t < 4.0) active = 13 + Math.floor(((t - 2.4) / 1.6) * 4);
+        else if (t < 10.6) active = 18 + Math.floor(((t - 4.0) / 6.6) * 13);
+        else if (t < 13.4) active = 32 + Math.floor(((t - 10.6) / 2.8) * 6);
+        else active = 39 + Math.min(5, Math.floor(((t - 13.4) / 1.6) * 6));
+
+        active = Math.max(0, Math.min(CODE_LINES.length - 1, active));
+        if (active === lastActiveLine) return;
+        if (lastActiveLine >= 0) lineEls[lastActiveLine].classList.remove("active");
+        lineEls[active].classList.add("active");
+        lastActiveLine = active;
+
+        const rowH = lineEls[0].offsetHeight || 20;
+        const viewportH = codeScroll.parentElement.clientHeight || 132;
+        const maxOffset = Math.max(0, CODE_LINES.length * rowH - viewportH + 16);
+        const target = Math.max(0, Math.min(maxOffset, active * rowH - viewportH * 0.42 + rowH * 0.5));
+        codeScroll.style.transform = `translate3d(0, ${-target}px, 0)`;
+      }
+
+      // ------------------------------------------------------------------
+      // Math helpers
+      // ------------------------------------------------------------------
+      const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+      const mix = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (e0, e1, x) => {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+      const easeOutCubic = (x) => {
+        const t = clamp(x, 0, 1);
+        return 1 - Math.pow(1 - t, 3);
+      };
+      const easeOutQuint = (x) => {
+        const t = clamp(x, 0, 1);
+        return 1 - Math.pow(1 - t, 5);
+      };
+
+      // Deterministic PRNG for organic petal ruffles & dissolve physics
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // ------------------------------------------------------------------
+      // Flower configuration (6 concentric cupped layers + golden stamens)
+      // ------------------------------------------------------------------
+      const TITLE_TEXT = "с тобой даже тишина цветёт";
+      const WORD = "люблю•тебя•";
+      const CYCLE_SEC = 15.0;
+      const DISSOLVE_START = 10.6;
+
+      // Upper-left sculpted studio light matching bloom.mp4 (bright blush rim vs dark velvet folds!)
+      const LIGHT = (() => {
+        const lx = -0.58, ly = 0.56, lz = 0.59;
+        const inv = 1 / Math.hypot(lx, ly, lz);
+        return [lx * inv, ly * inv, lz * inv];
+      })();
+
+      // Faithful 5-layer rose with circumferential petal wrapping:
+      // Every layer spirals organically around the center hollow (golden-angle-like shift 0.62 rad)
+      // k, rBase, len, spanRad, tClosed, tOpen, curl, yBase, delayBase, uSteps, vSteps
+      const LAYERS = [
+        { k: 3, rBase: 0.03, len: 0.30, span: 1.65, tClosed: 0.10, tOpen: 0.34, curl: 0.30, yBase:  0.18, delayBase: 0.16, uSteps: 34, vSteps: 30 },
+        { k: 4, rBase: 0.06, len: 0.43, span: 1.48, tClosed: 0.16, tOpen: 0.56, curl: 0.42, yBase:  0.12, delayBase: 0.10, uSteps: 38, vSteps: 34 },
+        { k: 5, rBase: 0.10, len: 0.57, span: 1.32, tClosed: 0.22, tOpen: 0.78, curl: 0.50, yBase:  0.06, delayBase: 0.05, uSteps: 44, vSteps: 38 },
+        { k: 5, rBase: 0.14, len: 0.72, span: 1.24, tClosed: 0.28, tOpen: 1.00, curl: 0.52, yBase:  0.00, delayBase: 0.02, uSteps: 48, vSteps: 42 },
+        { k: 6, rBase: 0.18, len: 0.88, span: 1.12, tClosed: 0.34, tOpen: 1.22, curl: 0.44, yBase: -0.06, delayBase: 0.00, uSteps: 54, vSteps: 44 },
+      ];
+
+      // Individual organic character for EVERY petal — no two petals are alike!
+      const petalMeta = [];
+      {
+        const rand = mulberry32(202607);
+        for (let l = 0; l < LAYERS.length; l++) {
+          const L = LAYERS[l];
+          const arr = [];
+          for (let i = 0; i < L.k; i++) {
+            arr.push({
+              phiShift: (rand() - 0.5) * 0.26,
+              lenScale: 0.88 + rand() * 0.24,
+              spanScale: 0.86 + rand() * 0.26,
+              tiltShift: (rand() - 0.5) * 0.16,
+              curlShift: (rand() - 0.5) * 0.18,
+              delayJit: rand() * 0.08,
+              waveAmp: 0.025 + rand() * 0.030,
+              wavePhase: rand() * Math.PI * 2,
+              hueShift: (rand() - 0.5) * 14,
+            });
+          }
+          petalMeta.push(arr);
+        }
+      }
+
+      // Delicate tiny golden stamen sparks tucked inside the dark hollow core (appear once opened)
+      const stamens = [];
+      {
+        const rand = mulberry32(77319);
+        for (let i = 0; i < 4; i++) {
+          const a = i * 1.57 + rand() * 0.7;
+          const r = 0.012 + rand() * 0.024;
+          stamens.push({
+            x: Math.cos(a) * r,
+            y: Math.sin(a) * r,
+            z: 0.11 + rand() * 0.03,
+            phase: rand() * Math.PI * 2,
+          });
+        }
+      }
+
+      // Vivid magenta-dominant rose palette matching bloom.mp4
+      // (blush-white reserved strictly for brightest curved upper-left rims!)
+      const PINK_STOPS = [
+        [0.00,  14,   1,   7],
+        [0.24,  88,   6,  38],
+        [0.48, 178,  16,  76],
+        [0.68, 226,  42, 114],
+        [0.84, 250,  98, 158],
+        [0.93, 255, 176, 208],
+        [1.00, 255, 240, 248],
+      ];
+
+      function samplePink(shade, shift, out) {
+        const s = clamp(shade, 0, 1);
+        for (let i = 0; i < PINK_STOPS.length - 1; i++) {
+          const a = PINK_STOPS[i];
+          const b = PINK_STOPS[i + 1];
+          if (s <= b[0]) {
+            const k = (s - a[0]) / (b[0] - a[0]);
+            out[0] = clamp(a[1] + (b[1] - a[1]) * k + shift * 0.4, 0, 255);
+            out[1] = clamp(a[2] + (b[2] - a[2]) * k - shift * 0.25, 0, 255);
+            out[2] = clamp(a[3] + (b[3] - a[3]) * k + shift * 0.3, 0, 255);
+            return;
+          }
+        }
+        out[0] = 255; out[1] = 245; out[2] = 250;
+      }
+
+      // ------------------------------------------------------------------
+      // Character grid & canvas setup
+      // ------------------------------------------------------------------
+      const canvas = document.getElementById("scene");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const glowCanvas = document.createElement("canvas");
+      const glowCtx = glowCanvas.getContext("2d");
+      const glowWideCanvas = document.createElement("canvas");
+      const glowWideCtx = glowWideCanvas.getContext("2d");
+      const sharpCanvas = document.createElement("canvas");
+      const sharpCtx = sharpCanvas.getContext("2d");
+      const MONO_FONT = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
+
+      const typedTitleEl = document.getElementById("typed-title");
+      const wrapEl = document.getElementById("canvas-wrap");
+
+      // Crisp luminous resolution matching bloom.mp4 (~80×54 fine readable chars)
+      let COLS = 80;
+      let ROWS = 54;
+      let zbuf = new Float32Array(COLS * ROWS);
+      let shadeBuf = new Float32Array(COLS * ROWS);
+      let rBuf = new Uint8Array(COLS * ROWS);
+      let gBuf = new Uint8Array(COLS * ROWS);
+      let bBuf = new Uint8Array(COLS * ROWS);
+      let charBuf = new Uint16Array(COLS * ROWS);
+      let isStamenBuf = new Uint8Array(COLS * ROWS);
+      let petalBuf = new Uint8Array(COLS * ROWS);
+      let hueBuf = new Float32Array(COLS * ROWS);
+
+      let viewW = 1, viewH = 1, dpr = 1;
+      let cellW = 8, cellH = 12, fontPx = 11, gridOx = 0, gridOy = 0;
+
+      function resize() {
+        const rect = wrapEl.getBoundingClientRect();
+        viewW = Math.max(240, Math.floor(rect.width));
+        viewH = Math.max(220, Math.floor(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = viewW + "px";
+        canvas.style.height = viewH + "px";
+
+        // Crisp offscreen text buffer + low-res glow buffer for velvety neon halo
+        sharpCanvas.width = canvas.width;
+        sharpCanvas.height = canvas.height;
+        const glowScale = 0.42;
+        glowCanvas.width = Math.max(88, Math.floor(viewW * glowScale));
+        glowCanvas.height = Math.max(88, Math.floor(viewH * glowScale));
+        glowWideCanvas.width = Math.max(48, Math.floor(viewW * 0.22));
+        glowWideCanvas.height = Math.max(48, Math.floor(viewH * 0.22));
+
+        // Fit clean 84×56 character mosaic (crisp readable letters, zero overlap)
+        const aspect = 0.62;
+        const targetSize = Math.min(viewW * 0.94, viewH * 0.94);
+        const charByWidth = targetSize / (COLS * aspect);
+        const charByHeight = targetSize / ROWS;
+        cellH = clamp(Math.min(charByWidth, charByHeight), 4.6, 11.4);
+        cellW = cellH * aspect;
+        fontPx = cellH * 0.96;
+
+        gridOx = (viewW - COLS * cellW) * 0.5;
+        gridOy = (viewH - ROWS * cellH) * 0.5;
+      }
+
+      window.addEventListener("resize", resize);
+      resize();
+
+      // ------------------------------------------------------------------
+      // 3D Petal Evaluation + Finite-Difference Normal
+      // ------------------------------------------------------------------
+      const tmpP = [0, 0, 0];
+      const tmpPu = [0, 0, 0];
+      const tmpPv = [0, 0, 0];
+      const tmpColor = [0, 0, 0];
+
+      function evalPetalPoint(layerIdx, L, meta, u, v, bloom, cosYaw, sinYaw, cosPitch, sinPitch, cosRoll, sinRoll, out) {
+        // Staggered organic opening — outer petals gracefully unfurl first, inner spiral follows!
+        const delay = L.delayBase + meta.delayJit;
+        const localT = clamp((bloom - delay) / Math.max(0.28, 1 - delay), 0, 1);
+        const b = easeOutCubic(localT);
+        const scale = 0.20 + 0.80 * easeOutQuint(Math.min(1, localT * 1.28));
+        const length = L.len * meta.lenScale * scale;
+
+        // Silky cupped rose petal profile wrapping circumferentially around the center
+        const wProf = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.68)), 0.52) * (0.35 + 0.65 * Math.pow(u, 0.25));
+        const angSpan = L.span * meta.spanScale * wProf * 0.94;
+
+        // Graceful unfolding angle with soft rolled lip near outer edge
+        const tilt = mix(L.tClosed, L.tOpen + meta.tiltShift, b);
+        const cAmt = (L.curl + meta.curlShift) * (0.18 + 0.82 * b);
+        const lip = Math.max(0, u - 0.60) / 0.40;
+
+        // Smooth 4-point arc integration along petal spine
+        const u2 = u * u;
+        const a0 = tilt;
+        const a1 = tilt + cAmt * 0.25 * u2;
+        const a2 = tilt + cAmt * 0.65 * u2;
+        const a3 = tilt + cAmt * u2 + (0.20 + 0.18 * b) * lip * lip * (1 - 0.35 * v * v);
+        const arcR = L.rBase * scale + (length * u * 0.25) * (Math.sin(a0) + Math.sin(a1) + Math.sin(a2) + Math.sin(a3));
+        const arcY = L.yBase * scale + (length * u * 0.25) * (Math.cos(a0) + Math.cos(a1) + Math.cos(a2) + Math.cos(a3));
+
+        // Unique soft organic wave on each petal rim
+        const wave = meta.waveAmp * length * u2 * Math.sin(v * 3.6 + meta.wavePhase);
+        const phi0 = (2 * Math.PI * petalIndexCache) / L.k + layerIdx * 0.62 + meta.phiShift;
+        const theta = phi0 + v * angSpan * 0.5;
+
+        // Wrap petal into a curved 3D cylinder-bowl around center + mild concave scoop
+        const r = arcR - 0.055 * length * (1 - v * v) * Math.sin(Math.PI * u) + wave * 0.4;
+        const wy = arcY + wave;
+        const wx = r * Math.cos(theta);
+        const wz = r * Math.sin(theta);
+
+        // Rotate smoothly around flower's Y axis (yaw = t * 0.45 from bloom.mp4 line 26)
+        const x1 = wx * cosYaw + wz * sinYaw;
+        const z1 = -wx * sinYaw + wz * cosYaw;
+
+        const x2 = x1 * cosRoll - wy * sinRoll;
+        const y2 = x1 * sinRoll + wy * cosRoll;
+
+        // Oblique 3/4 view looking down into the asymmetric silk rose bowl
+        const y3 = y2 * cosPitch - z1 * sinPitch;
+        const z3 = y2 * sinPitch + z1 * cosPitch;
+
+        out[0] = x2;
+        out[1] = y3;
+        out[2] = z3;
+      }
+
+      let petalIndexCache = 0;
+
+      // ------------------------------------------------------------------
+      // Render flower frame into character Z-buffer
+      // ------------------------------------------------------------------
+      let dragYaw = 0;
+      let dragPitch = 0;
+      let targetDragYaw = 0;
+      let targetDragPitch = 0;
+
+      function renderFlower(t, bloom) {
+        zbuf.fill(-1e9);
+        shadeBuf.fill(0);
+        isStamenBuf.fill(0);
+        charBuf.fill(0);
+        petalBuf.fill(0);
+
+        // Oblique 3/4 angle looking gracefully into the asymmetric rotating rose (yaw = t * 0.45)
+        const yaw = t * 0.45 + dragYaw;
+        const pitch = clamp(1.18 + dragPitch + Math.sin(t * 0.28) * 0.05, 0.25, 1.50);
+        const roll = 0.06 * Math.cos(t * 0.24);
+
+        const cosRoll = Math.cos(roll), sinRoll = Math.sin(roll);
+        const cosYaw = Math.cos(yaw), sinYaw = Math.sin(yaw);
+        const cosPitch = Math.cos(pitch), sinPitch = Math.sin(pitch);
+
+        // Clean margins on all 4 sides at every rotation angle
+        const camDist = 4.2;
+        const projScale = 0.295 * Math.min(COLS * 0.62, ROWS) * 1.46;
+        const cx = COLS * 0.5;
+        const cy = ROWS * 0.52;
+        const eps = 0.015;
+
+        for (let l = 0; l < LAYERS.length; l++) {
+          const L = LAYERS[l];
+          const metas = petalMeta[l];
+          for (let i = 0; i < L.k; i++) {
+            petalIndexCache = i;
+            const meta = metas[i];
+            const uN = L.uSteps;
+            const vN = L.vSteps;
+
+            for (let iu = 1; iu <= uN; iu++) {
+              const u = iu / uN;
+              const uForward = u < 1 - eps;
+              const u2 = uForward ? u + eps : u - eps;
+              const uSign = uForward ? 1 : -1;
+              for (let iv = 0; iv <= vN; iv++) {
+                const v = (iv / vN) * 2 - 1;
+                const vForward = v < 1 - eps * 1.5;
+                const v2 = vForward ? v + eps * 1.5 : v - eps * 1.5;
+                const vSign = vForward ? 1 : -1;
+
+                evalPetalPoint(l, L, meta, u, v, bloom, cosYaw, sinYaw, cosPitch, sinPitch, cosRoll, sinRoll, tmpP);
+
+                const denom = camDist - tmpP[2];
+                if (denom <= 0.2) continue;
+                const persp = camDist / denom;
+                const sx = Math.round(cx + (tmpP[0] * persp * projScale) / 0.62);
+                const sy = Math.round(cy - tmpP[1] * persp * projScale);
+
+                if (sx < 0 || sx >= COLS || sy < 0 || sy >= ROWS) continue;
+                const idx = sy * COLS + sx;
+                const zVal = tmpP[2];
+                if (zVal <= zbuf[idx]) continue;
+
+                // Finite-difference surface normal (backward difference at boundary edges so rims stay bright!)
+                evalPetalPoint(l, L, meta, u2, v, bloom, cosYaw, sinYaw, cosPitch, sinPitch, cosRoll, sinRoll, tmpPu);
+                evalPetalPoint(l, L, meta, u, v2, bloom, cosYaw, sinYaw, cosPitch, sinPitch, cosRoll, sinRoll, tmpPv);
+
+                const tux = (tmpPu[0] - tmpP[0]) * uSign, tuy = (tmpPu[1] - tmpP[1]) * uSign, tuz = (tmpPu[2] - tmpP[2]) * uSign;
+                const tvx = (tmpPv[0] - tmpP[0]) * vSign, tvy = (tmpPv[1] - tmpP[1]) * vSign, tvz = (tmpPv[2] - tmpP[2]) * vSign;
+                let nx = tuy * tvz - tuz * tvy;
+                let ny = tuz * tvx - tux * tvz;
+                let nz = tux * tvy - tuy * tvx;
+                const nLen = Math.hypot(nx, ny, nz) || 1;
+                nx /= nLen; ny /= nLen; nz /= nLen;
+
+                // Double-sided silky rose normal — flipped smoothly toward viewer
+                if (nz < 0) {
+                  nx = -nx; ny = -ny; nz = -nz;
+                }
+
+                // Dramatic crimson-magenta midtones, deep black-wine valleys, blush-white lit lips!
+                const ndl = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+                const rim = Math.pow(1 - Math.abs(ny), 2) * 0.14;
+                const lipHighlight = Math.pow(u, 2.5) * (0.28 + 0.72 * ndl);
+                const topCatch = Math.pow(Math.max(0, (u - 0.78) / 0.22), 1.6) * (0.16 + 0.22 * ndl);
+                const ao = mix(0.04, 1.0, Math.pow(u, 0.90)) * mix(0.70, 1.05, l / (LAYERS.length - 1));
+                let shade = (0.04 + 0.86 * Math.pow(ndl, 1.25) + rim + 0.24 * lipHighlight + topCatch) * ao;
+                shade = clamp(shade * (0.48 + 0.56 * easeOutCubic(bloom * 1.2)), 0, 1);
+
+                zbuf[idx] = zVal;
+                shadeBuf[idx] = shade;
+                isStamenBuf[idx] = 0;
+                petalBuf[idx] = l * 10 + i + 1;
+                hueBuf[idx] = meta.hueShift;
+
+                charBuf[idx] = WORD.charCodeAt((sx + sy * 3) % WORD.length);
+              }
+            }
+          }
+        }
+
+        // Subtle screen-space inter-petal crease AO + front-edge silk rim separation
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const idx = r * COLS + c;
+            const pid = petalBuf[idx];
+            if (pid === 0) continue;
+            const zHere = zbuf[idx];
+            let behindOther = false;
+            let inFrontOfOther = false;
+            if (c > 0) {
+              const np = petalBuf[idx - 1];
+              if (np > 0 && np !== pid) {
+                const dz = zbuf[idx - 1] - zHere;
+                if (dz > 0.015) behindOther = true;
+                else if (dz < -0.018) inFrontOfOther = true;
+              }
+            }
+            if (c < COLS - 1) {
+              const np = petalBuf[idx + 1];
+              if (np > 0 && np !== pid) {
+                const dz = zbuf[idx + 1] - zHere;
+                if (dz > 0.015) behindOther = true;
+                else if (dz < -0.018) inFrontOfOther = true;
+              }
+            }
+            if (r > 0) {
+              const np = petalBuf[idx - COLS];
+              if (np > 0 && np !== pid) {
+                const dz = zbuf[idx - COLS] - zHere;
+                if (dz > 0.015) behindOther = true;
+                else if (dz < -0.018) inFrontOfOther = true;
+              }
+            }
+            if (r < ROWS - 1) {
+              const np = petalBuf[idx + COLS];
+              if (np > 0 && np !== pid) {
+                const dz = zbuf[idx + COLS] - zHere;
+                if (dz > 0.015) behindOther = true;
+                else if (dz < -0.018) inFrontOfOther = true;
+              }
+            }
+
+            let sh = shadeBuf[idx];
+            if (behindOther) sh *= 0.36;
+            else if (inFrontOfOther) sh = clamp(sh + 0.16, 0, 1);
+            shadeBuf[idx] = sh;
+
+            samplePink(sh, hueBuf[idx], tmpColor);
+            rBuf[idx] = tmpColor[0];
+            gBuf[idx] = tmpColor[1];
+            bBuf[idx] = tmpColor[2];
+          }
+        }
+
+        // Delicate tiny golden stamen spark nestled deep in the flower core once opened (00:17.75+)
+        if (bloom > 0.52) {
+          const stVis = smoothstep(0.52, 0.85, bloom);
+          for (let i = 0; i < stamens.length; i++) {
+            const st = stamens[i];
+            const x1 = st.x * cosYaw + st.y * sinYaw;
+            const z1 = -st.x * sinYaw + st.y * cosYaw;
+            const y1 = st.z;
+            const x2 = x1 * cosRoll - y1 * sinRoll;
+            const y2 = x1 * sinRoll + y1 * cosRoll;
+            const y3 = y2 * cosPitch - z1 * sinPitch;
+            const z3 = y2 * sinPitch + z1 * cosPitch;
+
+            const denom = camDist - z3;
+            if (denom <= 0.2) continue;
+            const persp = camDist / denom;
+            const sx = Math.round(cx + (x2 * persp * projScale) / 0.62);
+            const sy = Math.round(cy - y3 * persp * projScale);
+            if (sx < 0 || sx >= COLS || sy < 0 || sy >= ROWS) continue;
+            const idx = sy * COLS + sx;
+            if (i < 2 || z3 + 0.22 > zbuf[idx]) {
+              const twinkle = 0.72 + 0.28 * Math.sin(t * 2.8 + st.phase);
+              zbuf[idx] = z3 + 0.22;
+              shadeBuf[idx] = stVis * twinkle;
+              isStamenBuf[idx] = 1;
+              rBuf[idx] = 255;
+              gBuf[idx] = Math.round(206 + 32 * twinkle);
+              bBuf[idx] = Math.round(78 + 44 * twinkle);
+              charBuf[idx] = WORD.charCodeAt((sx + sy * 3) % WORD.length);
+            }
+          }
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Wind-dissolve particles (rightward sweep matching bloom.mp4 00:23.6+)
+      // ------------------------------------------------------------------
+      let particles = null;
+      let dissolveElapsed = 0;
+
+      function initDissolve() {
+        const rand = mulberry32(Math.floor(performance.now()) & 0xfffffff);
+        const list = [];
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const idx = r * COLS + c;
+            if (shadeBuf[idx] <= 0.06 || charBuf[idx] === 0) continue;
+            const nx = c / COLS;
+            list.push({
+              x: gridOx + (c + 0.5) * cellW,
+              y: gridOy + (r + 0.5) * cellH,
+              vx: 4 + rand() * 34 + (nx * 28),
+              accel: 68 + rand() * 145,
+              delay: (1 - nx) * 0.58 + rand() * 0.34,
+              phase: rand() * Math.PI * 2,
+              amp: 12 + rand() * 22,
+              life: 1.4 + rand() * 1.45,
+              age: 0,
+              alpha: 1,
+              ch: String.fromCharCode(charBuf[idx]),
+              r: rBuf[idx],
+              g: gBuf[idx],
+              b: bBuf[idx],
+              shade: shadeBuf[idx],
+              isStamen: isStamenBuf[idx] === 1,
+            });
+          }
+        }
+        particles = list;
+        dissolveElapsed = 0;
+      }
+
+      function stepDissolve(dt, t) {
+        if (!particles) return;
+        dissolveElapsed += dt;
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          if (dissolveElapsed < p.delay) continue;
+          p.age += dt;
+          p.vx += p.accel * dt;
+          p.x += p.vx * dt;
+          p.y += Math.sin(t * 3.1 + p.phase) * p.amp * dt - 4 * dt;
+          const k = clamp(p.age / p.life, 0, 1);
+          p.alpha = Math.pow(1 - k, 1.55);
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Composite crisp text + multi-pass velvety glow onto main canvas
+      // ------------------------------------------------------------------
+      function flushBuffer(mode, t) {
+        // Clear sharp offscreen buffer
+        sharpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        sharpCtx.clearRect(0, 0, viewW, viewH);
+        sharpCtx.textAlign = "center";
+        sharpCtx.textBaseline = "middle";
+        sharpCtx.font = `600 ${fontPx.toFixed(2)}px ${MONO_FONT}`;
+
+        if (mode === "flower") {
+          for (let r = 0; r < ROWS; r++) {
+            const py = Math.round(gridOy + (r + 0.5) * cellH);
+            for (let c = 0; c < COLS; c++) {
+              const idx = r * COLS + c;
+              const sh = shadeBuf[idx];
+              if (sh <= 0.055 || charBuf[idx] === 0) continue;
+              const px = Math.round(gridOx + (c + 0.5) * cellW);
+              const alpha = isStamenBuf[idx] ? clamp(sh, 0, 1) : clamp(0.16 + sh * 0.84, 0, 1);
+              sharpCtx.fillStyle = `rgba(${rBuf[idx]},${gBuf[idx]},${bBuf[idx]},${alpha.toFixed(3)})`;
+              sharpCtx.fillText(String.fromCharCode(charBuf[idx]), px, py);
+            }
+          }
+        } else if (particles) {
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            if (p.alpha <= 0.02 || (i & 1) !== 0) continue;
+            const flicker = p.age > 0 ? 0.88 + 0.12 * Math.sin(t * 12 + p.phase) : 1;
+            const a = clamp((p.isStamen ? p.shade : 0.22 + p.shade * 0.78) * p.alpha * flicker, 0, 1);
+            sharpCtx.fillStyle = `rgba(${p.r},${p.g},${p.b},${a.toFixed(3)})`;
+            sharpCtx.fillText(p.ch, Math.round(p.x), Math.round(p.y));
+          }
+        }
+
+        // Pure obsidian black main frame
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Tight, crisp velvet bloom (zero motion ghosting or smeared white blobs!)
+        const gw = glowCanvas.width;
+        const gh = glowCanvas.height;
+        glowCtx.clearRect(0, 0, gw, gh);
+        glowCtx.globalCompositeOperation = "source-over";
+        glowCtx.imageSmoothingEnabled = true;
+        glowCtx.imageSmoothingQuality = "high";
+        glowCtx.drawImage(sharpCanvas, 0, 0, gw, gh);
+
+        glowWideCtx.clearRect(0, 0, glowWideCanvas.width, glowWideCanvas.height);
+        glowWideCtx.imageSmoothingEnabled = true;
+        glowWideCtx.imageSmoothingQuality = "high";
+        glowWideCtx.drawImage(glowCanvas, 0, 0, glowWideCanvas.width, glowWideCanvas.height);
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.16;
+        ctx.drawImage(glowWideCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.globalAlpha = 0.48;
+        ctx.drawImage(glowCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        // Crisp foreground glyphs on top
+        ctx.drawImage(sharpCanvas, 0, 0);
+      }
+
+      // ------------------------------------------------------------------
+      // Header typing effect ("для тебя:")
+      // ------------------------------------------------------------------
+      function updateTypedTitle(t) {
+        const chars = Math.floor(clamp((t - 0.12) / 0.19, 0, TITLE_TEXT.length));
+        const next = TITLE_TEXT.slice(0, chars);
+        if (typedTitleEl.textContent !== next) {
+          typedTitleEl.textContent = next;
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Playback loop, pointer drag, reduced motion, visibility handling
+      // ------------------------------------------------------------------
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const isEmbed = new URLSearchParams(window.location.search).get("embed") === "1";
+      if (isEmbed) document.body.classList.add("is-embed");
+      let playing = !reducedMotion;
+      let simTime = isEmbed ? 5.2 : (reducedMotion ? 6.2 : 0.0);
+      let lastFrame = performance.now();
+      let rafId = 0;
+      let isPageVisible = !document.hidden;
+      let isContentVisible = true;
+      let dragging = false;
+      let lastPx = 0, lastPy = 0;
+
+      const btnPlay = document.getElementById("btn-play");
+      const btnReplay = document.getElementById("btn-replay");
+      const btnCode = document.getElementById("btn-code");
+      const btnCodeClose = document.getElementById("btn-code-close");
+      const codeCard = document.getElementById("code-card");
+
+      function syncPlayLabel() {
+        btnPlay.textContent = playing ? "Пауза" : "Играть";
+      }
+      syncPlayLabel();
+
+      function restart() {
+        simTime = 0;
+        particles = null;
+        dissolveElapsed = 0;
+        targetDragYaw = 0;
+        targetDragPitch = 0;
+        playing = true;
+        syncPlayLabel();
+        lastFrame = performance.now();
+        ensureLoop();
+      }
+
+      function toggleCode(force) {
+        const hide = typeof force === "boolean" ? !force : !codeCard.classList.contains("is-hidden");
+        codeCard.classList.toggle("is-hidden", hide);
+        btnCode.setAttribute("aria-expanded", String(!hide));
+        requestAnimationFrame(() => {
+          resize();
+          drawSingleFrame(0);
+        });
+      }
+
+      btnPlay.addEventListener("click", () => {
+        playing = !playing;
+        syncPlayLabel();
+        if (playing) {
+          lastFrame = performance.now();
+          ensureLoop();
+        }
+      });
+      btnReplay.addEventListener("click", restart);
+      btnCode.addEventListener("click", () => toggleCode());
+      btnCodeClose.addEventListener("click", () => toggleCode(false));
+
+      // Interactive pointer drag to tilt & inspect the 3D rose
+      wrapEl.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        lastPx = e.clientX;
+        lastPy = e.clientY;
+        wrapEl.setPointerCapture(e.pointerId);
+      });
+      wrapEl.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastPx;
+        const dy = e.clientY - lastPy;
+        lastPx = e.clientX;
+        lastPy = e.clientY;
+        targetDragYaw = clamp(targetDragYaw + dx * 0.0085, -1.15, 1.15);
+        targetDragPitch = clamp(targetDragPitch + dy * 0.0085, -1.05, 1.05);
+        if (!playing) drawSingleFrame(0);
+      });
+      const endDrag = () => { dragging = false; };
+      wrapEl.addEventListener("pointerup", endDrag);
+      wrapEl.addEventListener("pointercancel", endDrag);
+
+      // Keyboard shortcuts
+      window.addEventListener("keydown", (e) => {
+        if (e.target.closest("button, a, input, textarea")) return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          btnPlay.click();
+        } else if (e.key === "r" || e.key === "R" || e.key === "к" || e.key === "К") {
+          restart();
+        } else if (e.key === "c" || e.key === "C" || e.key === "с" || e.key === "С") {
+          toggleCode();
+        }
+      });
+
+      function drawSingleFrame(dt) {
+        // Gentle spring ease for user drag offsets
+        dragYaw += (targetDragYaw - dragYaw) * Math.min(1, dt * 8 + 0.14);
+        dragPitch += (targetDragPitch - dragPitch) * Math.min(1, dt * 8 + 0.14);
+        if (!dragging) {
+          targetDragYaw *= Math.pow(0.28, dt);
+          targetDragPitch *= Math.pow(0.28, dt);
+        }
+
+        const t = simTime;
+        updateTypedTitle(t);
+        updateCodeHighlight(t);
+
+        if (t < DISSOLVE_START) {
+          particles = null;
+          const bloom = clamp((t - 0.55) / 4.3, 0, 1);
+          renderFlower(t, Math.max(0.02, bloom));
+          flushBuffer("flower", t);
+        } else {
+          if (!particles) {
+            renderFlower(DISSOLVE_START, 1);
+            initDissolve();
+          }
+          stepDissolve(dt, t);
+          flushBuffer("dissolve", t);
+        }
+      }
+
+      function tick(now) {
+        rafId = 0;
+        if (!playing || !isPageVisible || !isContentVisible) return;
+
+        const dt = clamp((now - lastFrame) / 1000, 0, 0.05);
+        lastFrame = now;
+        simTime += dt;
+        if (simTime >= CYCLE_SEC) {
+          simTime -= CYCLE_SEC;
+          particles = null;
+        }
+
+        drawSingleFrame(dt);
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function ensureLoop() {
+        if (!rafId && playing && isPageVisible && isContentVisible) {
+          lastFrame = performance.now();
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        isPageVisible = !document.hidden;
+        if (isPageVisible) ensureLoop();
+      });
+
+      // Pause cleanly if container is skipped by browser rendering lifecycle
+      const stageEl = document.getElementById("stage");
+      stageEl.addEventListener("contentvisibilityautostatechange", (event) => {
+        isContentVisible = !event.skipped;
+        if (isContentVisible) ensureLoop();
+      });
+
+      // Initial render (static full bloom if prefers-reduced-motion, animated otherwise)
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("gift") === "1") document.body.classList.add("is-gift");
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+          if (tg.initData) {
+            tg.setHeaderColor && tg.setHeaderColor("#000000");
+            tg.setBackgroundColor && tg.setBackgroundColor("#000000");
+            tg.disableVerticalSwipes && tg.disableVerticalSwipes();
+          }
+        } catch (_) {}
+      }
+      drawSingleFrame(0);
+      ensureLoop();
+    })();
+  </script>
+</body>
+</html>
