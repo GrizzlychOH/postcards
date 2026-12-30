@@ -1,0 +1,17 @@
+# Secrets & local config
+.env
+.env.local
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local backups & heavy source videos
+*_backup.html
+*.mp4
+
+# OS junk
+.DS_Store
+Thumbs.db
