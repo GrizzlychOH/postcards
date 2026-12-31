@@ -260,12 +260,34 @@ def build_lilies_url(user_id: int) -> str:
     return f"{WEBAPP_URL}/lilies.html?{urllib.parse.urlencode(q)}"
 
 
-def direct_link(kind: str) -> str:
-    if BOT_USERNAME and MINI_APP_SHORT_NAME:
-        return f"https://t.me/{BOT_USERNAME}/{MINI_APP_SHORT_NAME}?startapp={kind}"
-    if BOT_USERNAME:
-        return f"https://t.me/{BOT_USERNAME}?start={kind}"
-    return f"{WEBAPP_URL}/{kind}.html?gift=1"
+def encode_startapp(kind: str, title: str, word: str) -> str | None:
+    """Compact UTF-8 base64url startapp payload (<= 64 chars for native Mini App sheet)."""
+    prefix = "b_" if kind == "bloom" else "l_"
+    raw = f"{title}|{word}" if word else title
+    encoded = base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
+    token = prefix + encoded
+    return token if len(token) <= 64 else None
+
+
+def direct_link(kind: str, title: str = "", word: str = "", audio: str = "") -> str:
+    # If custom audio or long custom text, return full static HTTPS link (zero truncation!)
+    if not audio and not title and not word:
+        if BOT_USERNAME and MINI_APP_SHORT_NAME:
+            return f"https://t.me/{BOT_USERNAME}/{MINI_APP_SHORT_NAME}?startapp={kind}"
+        if BOT_USERNAME:
+            return f"https://t.me/{BOT_USERNAME}?start={kind}"
+    if not audio and BOT_USERNAME and MINI_APP_SHORT_NAME:
+        packed = encode_startapp(kind, title, word)
+        if packed:
+            return f"https://t.me/{BOT_USERNAME}/{MINI_APP_SHORT_NAME}?startapp={packed}"
+    q = {"gift": "1"}
+    if title:
+        q["title" if kind == "bloom" else "msg"] = title
+    if word:
+        q["word"] = word
+    if audio:
+        q["audio"] = audio
+    return f"{WEBAPP_URL}/{kind}.html?{urllib.parse.urlencode(q)}"
 
 
 def send_menu(chat_id: int, user_id: int) -> None:
@@ -317,9 +339,46 @@ def send_gift_lilies(chat_id: int, user_id: int) -> None:
     })
 
 
-def handle_inline_query(query_id: str, user_id: int) -> None:
-    b_title = user_cfg(user_id).get("bloom", {}).get("title") or DEFAULT_BLOOM_TITLE
-    l_msg = user_cfg(user_id).get("lilies", {}).get("msg") or DEFAULT_LILIES_MSG
+def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> None:
+    q = (query_text or "").strip()
+    b_cfg = user_cfg(user_id).get("bloom", {})
+    l_cfg = user_cfg(user_id).get("lilies", {})
+
+    # Parse query sent from Mini App constructor: "<kind>|<title>|<word>|<audio?>"
+    if "|" in q:
+        parts = [p.strip() for p in q.split("|")]
+        kind = "lilies" if parts[0].lower() in ("lilies", "lily") else "bloom"
+        title = parts[1] if len(parts) > 1 and parts[1] else (
+            l_cfg.get("msg") or DEFAULT_LILIES_MSG if kind == "lilies"
+            else b_cfg.get("title") or DEFAULT_BLOOM_TITLE
+        )
+        word = parts[2] if len(parts) > 2 else ""
+        audio = parts[3] if len(parts) > 3 else ""
+        if audio and not audio.startswith("https://"):
+            audio = ""
+        btn_text = "Открыть подарок" if kind == "lilies" else "открыть"
+        label = "Сияющие лилии" if kind == "lilies" else "Роза"
+        results = [
+            {
+                "type": "article",
+                "id": f"custom-{hashlib.sha256(q.encode('utf-8')).hexdigest()[:10]}",
+                "title": f"{label} — отправить открытку",
+                "description": title,
+                "input_message_content": {"message_text": title},
+                "reply_markup": {
+                    "inline_keyboard": [[{"text": btn_text, "url": direct_link(kind, title, word, audio)}]]
+                },
+            }
+        ]
+        tg_call("answerInlineQuery", {"inline_query_id": query_id, "results": results, "cache_time": 1})
+        return
+
+    b_title = b_cfg.get("title") or DEFAULT_BLOOM_TITLE
+    b_word = b_cfg.get("word") or ""
+    b_audio = b_cfg.get("audio") or ""
+    l_msg = l_cfg.get("msg") or DEFAULT_LILIES_MSG
+    l_word = l_cfg.get("word") or ""
+    l_audio = l_cfg.get("audio") or ""
     results = [
         {
             "type": "article",
@@ -328,7 +387,7 @@ def handle_inline_query(query_id: str, user_id: int) -> None:
             "description": b_title,
             "input_message_content": {"message_text": b_title},
             "reply_markup": {
-                "inline_keyboard": [[{"text": "открыть", "url": direct_link("bloom")}]]
+                "inline_keyboard": [[{"text": "открыть", "url": direct_link("bloom", b_title if b_cfg.get("title") else "", b_word, b_audio)}]]
             },
         },
         {
@@ -338,10 +397,12 @@ def handle_inline_query(query_id: str, user_id: int) -> None:
             "description": l_msg,
             "input_message_content": {"message_text": l_msg},
             "reply_markup": {
-                "inline_keyboard": [[{"text": "Открыть подарок", "url": direct_link("lilies")}]]
+                "inline_keyboard": [[{"text": "Открыть подарок", "url": direct_link("lilies", l_msg if l_cfg.get("msg") else "", l_word, l_audio)}]]
             },
         },
     ]
+    if q.lower() in ("lilies", "lily", "лилии"):
+        results.reverse()
     tg_call("answerInlineQuery", {"inline_query_id": query_id, "results": results, "cache_time": 5})
 
 
@@ -560,7 +621,17 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    me = tg_call("getMe")
+    try:
+        me = tg_call("getMe", timeout=15)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        print("Не удалось подключиться к api.telegram.org (таймаут/блокировка соединения).")
+        print("Что сделать:")
+        print("  1) Включи VPN (режим TUN / системный прокси), ЛИБО")
+        print("  2) Укажи локальный прокси VPN в файле .env, например:")
+        print("     HTTPS_PROXY=http://127.0.0.1:10809")
+        print("  3) Или запусти bot.py на зарубежном хостинге/VPS.")
+        print(f"Детали: {type(exc).__name__}")
+        sys.exit(1)
     if not me.get("ok"):
         print("Не удалось авторизоваться в Telegram API:", me.get("description", "unknown error"))
         sys.exit(1)
@@ -597,8 +668,9 @@ def main() -> None:
                 if "message" in upd:
                     handle_message(upd["message"])
                 elif "inline_query" in upd:
-                    uid = (upd["inline_query"].get("from") or {}).get("id", 0)
-                    handle_inline_query(upd["inline_query"]["id"], uid)
+                    iq = upd["inline_query"]
+                    uid = (iq.get("from") or {}).get("id", 0)
+                    handle_inline_query(iq["id"], uid, iq.get("query") or "")
                 elif "callback_query" in upd:
                     handle_callback_query(upd["callback_query"])
         except KeyboardInterrupt:
