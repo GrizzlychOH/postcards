@@ -77,6 +77,8 @@ DEFAULT_BLOOM_TITLE = "с тобой даже тишина цветёт"
 DEFAULT_BLOOM_WORD = "люблю тебя"
 DEFAULT_LILIES_MSG = "В твоём свете расцветает всё вокруг."
 DEFAULT_LILIES_WORD = "ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО СИЯНИЕ МЕЧТА РЯДОМ"
+DEFAULT_TREE_MSG = "с новым годом, маленькая ❤️\nследующую ёлку уже вместе наряжать будем)"
+DEFAULT_TREE_WORD = "я тебя люблю"
 
 # Pending interactive states: user_id_str -> {"mode": ..., "file": ...}
 PENDING_STATE: dict[str, dict] = {}
@@ -102,7 +104,9 @@ def user_cfg(user_id: int) -> dict:
     users = DATA.setdefault("users", {})
     key = str(user_id)
     if key not in users:
-        users[key] = {"bloom": {}, "lilies": {}}
+        users[key] = {"bloom": {}, "lilies": {}, "tree": {}}
+    else:
+        users[key].setdefault("tree", {})
     return users[key]
 
 
@@ -260,9 +264,21 @@ def build_lilies_url(user_id: int) -> str:
     return f"{WEBAPP_URL}/lilies.html?{urllib.parse.urlencode(q)}"
 
 
+def build_tree_url(user_id: int) -> str:
+    cfg = user_cfg(user_id).get("tree", {})
+    q = {"gift": "1"}
+    if cfg.get("msg"):
+        q["msg"] = cfg["msg"]
+    if cfg.get("word"):
+        q["word"] = cfg["word"]
+    if cfg.get("audio"):
+        q["audio"] = cfg["audio"]
+    return f"{WEBAPP_URL}/tree.html?{urllib.parse.urlencode(q)}"
+
+
 def encode_startapp(kind: str, title: str, word: str) -> str | None:
     """Compact UTF-8 base64url startapp payload (<= 64 chars for native Mini App sheet)."""
-    prefix = "b_" if kind == "bloom" else "l_"
+    prefix = "b_" if kind == "bloom" else ("l_" if kind == "lilies" else "t_")
     raw = f"{title}|{word}" if word else title
     encoded = base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
     token = prefix + encoded
@@ -295,8 +311,8 @@ def send_menu(chat_id: int, user_id: int) -> None:
         "Выбери 3D-открытку или настрой под себя:\n\n"
         "• /bloom — карточка с розой и кнопкой «открыть»\n"
         "• /lilies — карточка с лилиями и кнопкой «Открыть подарок»\n"
-        "• /text_bloom — поменять текст розы\n"
-        "• /text_lilies — поменять текст лилий\n"
+        "• /tree — новогодняя ёлка с сердцем и звездой\n"
+        "• /text_bloom, /text_lilies, /text_tree — поменять текст\n"
         "• Отправь MP3, аудиофайл или голосовое — прикреплю к открытке\n"
         "• /reset — сбросить тексты и музыку к стандартным"
     )
@@ -307,7 +323,8 @@ def send_menu(chat_id: int, user_id: int) -> None:
             "inline_keyboard": [
                 [{"text": "Открыть розу", "web_app": {"url": build_bloom_url(user_id)}}],
                 [{"text": "Открыть лилии", "web_app": {"url": build_lilies_url(user_id)}}],
-                [{"text": "Открыть галерею", "web_app": {"url": f"{WEBAPP_URL}/index.html"}}],
+                [{"text": "Открыть ёлку", "web_app": {"url": build_tree_url(user_id)}}],
+                [{"text": "Открыть конструктор", "web_app": {"url": f"{WEBAPP_URL}/index.html"}}],
             ]
         },
     })
@@ -339,25 +356,49 @@ def send_gift_lilies(chat_id: int, user_id: int) -> None:
     })
 
 
+def send_gift_tree(chat_id: int, user_id: int) -> None:
+    msg = user_cfg(user_id).get("tree", {}).get("msg") or "для тебя"
+    tg_call("sendMessage", {
+        "chat_id": chat_id,
+        "text": msg,
+        "reply_markup": {
+            "inline_keyboard": [
+                [{"text": "открыть", "web_app": {"url": build_tree_url(user_id)}}],
+            ]
+        },
+    })
+
+
 def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> None:
     q = (query_text or "").strip()
     b_cfg = user_cfg(user_id).get("bloom", {})
     l_cfg = user_cfg(user_id).get("lilies", {})
+    t_cfg = user_cfg(user_id).get("tree", {})
 
     # Parse query sent from Mini App constructor: "<kind>|<title>|<word>|<audio?>"
     if "|" in q:
         parts = [p.strip() for p in q.split("|")]
-        kind = "lilies" if parts[0].lower() in ("lilies", "lily") else "bloom"
-        title = parts[1] if len(parts) > 1 and parts[1] else (
-            l_cfg.get("msg") or DEFAULT_LILIES_MSG if kind == "lilies"
-            else b_cfg.get("title") or DEFAULT_BLOOM_TITLE
-        )
+        raw_kind = parts[0].lower()
+        if raw_kind in ("lilies", "lily"):
+            kind = "lilies"
+            fallback_msg = l_cfg.get("msg") or DEFAULT_LILIES_MSG
+            btn_text = "Открыть подарок"
+            label = "Сияющие лилии"
+        elif raw_kind in ("tree", "fir", "newyear"):
+            kind = "tree"
+            fallback_msg = t_cfg.get("msg") or "для тебя"
+            btn_text = "открыть"
+            label = "Новогодняя ёлка"
+        else:
+            kind = "bloom"
+            fallback_msg = b_cfg.get("title") or DEFAULT_BLOOM_TITLE
+            btn_text = "открыть"
+            label = "Роза"
+        title = parts[1] if len(parts) > 1 and parts[1] else fallback_msg
         word = parts[2] if len(parts) > 2 else ""
         audio = parts[3] if len(parts) > 3 else ""
         if audio and not audio.startswith("https://"):
             audio = ""
-        btn_text = "Открыть подарок" if kind == "lilies" else "открыть"
-        label = "Сияющие лилии" if kind == "lilies" else "Роза"
         results = [
             {
                 "type": "article",
@@ -379,7 +420,20 @@ def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> No
     l_msg = l_cfg.get("msg") or DEFAULT_LILIES_MSG
     l_word = l_cfg.get("word") or ""
     l_audio = l_cfg.get("audio") or ""
+    t_msg = t_cfg.get("msg") or "для тебя"
+    t_word = t_cfg.get("word") or ""
+    t_audio = t_cfg.get("audio") or ""
     results = [
+        {
+            "type": "article",
+            "id": "gift-tree",
+            "title": "Новогодняя ёлка — сердце и звезда",
+            "description": t_msg,
+            "input_message_content": {"message_text": t_msg},
+            "reply_markup": {
+                "inline_keyboard": [[{"text": "открыть", "url": direct_link("tree", t_cfg.get("msg") or "", t_word, t_audio)}]]
+            },
+        },
         {
             "type": "article",
             "id": "gift-bloom",
@@ -401,8 +455,6 @@ def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> No
             },
         },
     ]
-    if q.lower() in ("lilies", "lily", "лилии"):
-        results.reverse()
     tg_call("answerInlineQuery", {"inline_query_id": query_id, "results": results, "cache_time": 5})
 
 
@@ -420,6 +472,17 @@ def apply_custom_text(chat_id: int, user_id: int, kind: str, raw: str) -> None:
             "text": "Готово! Обновил текст розы — вот твоя новая открытка:",
         })
         send_gift_bloom(chat_id, user_id)
+    elif kind == "tree":
+        if parts[0]:
+            cfg["msg"] = parts[0][:120]
+        if len(parts) > 1 and parts[1]:
+            cfg["word"] = parts[1][:96]
+        save_data(DATA)
+        tg_call("sendMessage", {
+            "chat_id": chat_id,
+            "text": "Готово! Обновил текст ёлки — вот твоя новая открытка:",
+        })
+        send_gift_tree(chat_id, user_id)
     else:
         if parts[0]:
             cfg["msg"] = parts[0][:96]
@@ -455,7 +518,10 @@ def handle_audio_message(chat_id: int, user_id: int, msg: dict) -> None:
                     {"text": "К розе", "callback_data": "audio:bloom"},
                     {"text": "К лилиям", "callback_data": "audio:lilies"},
                 ],
-                [{"text": "К обеим открыткам", "callback_data": "audio:both"}],
+                [
+                    {"text": "К ёлке", "callback_data": "audio:tree"},
+                    {"text": "Ко всем", "callback_data": "audio:all"},
+                ],
             ]
         },
     })
@@ -504,19 +570,23 @@ def handle_callback_query(cb: dict) -> None:
 
     if public_url:
         cfg = user_cfg(user_id)
-        if target in ("bloom", "both"):
+        if target in ("bloom", "both", "all"):
             cfg.setdefault("bloom", {})["audio"] = public_url
-        if target in ("lilies", "both"):
+        if target in ("lilies", "both", "all"):
             cfg.setdefault("lilies", {})["audio"] = public_url
+        if target in ("tree", "all"):
+            cfg.setdefault("tree", {})["audio"] = public_url
         save_data(DATA)
 
     PENDING_STATE.pop(str(user_id), None)
     tg_call("sendMessage", {"chat_id": chat_id, "text": note})
     if public_url:
-        if target in ("bloom", "both"):
+        if target in ("bloom", "both", "all"):
             send_gift_bloom(chat_id, user_id)
-        if target in ("lilies", "both"):
+        if target in ("lilies", "both", "all"):
             send_gift_lilies(chat_id, user_id)
+        if target in ("tree", "all"):
+            send_gift_tree(chat_id, user_id)
 
 
 def handle_message(msg: dict) -> None:
@@ -548,6 +618,10 @@ def handle_message(msg: dict) -> None:
             PENDING_STATE.pop(str(user_id), None)
             apply_custom_text(chat_id, user_id, "lilies", text)
             return
+        if mode == "text_tree":
+            PENDING_STATE.pop(str(user_id), None)
+            apply_custom_text(chat_id, user_id, "tree", text)
+            return
 
     parts = text.split(maxsplit=1)
     cmd = parts[0].split("@")[0].lower()
@@ -559,12 +633,16 @@ def handle_message(msg: dict) -> None:
             send_gift_bloom(chat_id, user_id)
         elif low_arg in ("lilies", "lily"):
             send_gift_lilies(chat_id, user_id)
+        elif low_arg in ("tree", "fir", "newyear"):
+            send_gift_tree(chat_id, user_id)
         else:
             send_menu(chat_id, user_id)
     elif cmd in ("/bloom", "/gift_bloom", "/rose"):
         send_gift_bloom(chat_id, user_id)
     elif cmd in ("/lilies", "/gift_lilies", "/lily"):
         send_gift_lilies(chat_id, user_id)
+    elif cmd in ("/tree", "/gift_tree", "/fir", "/newyear"):
+        send_gift_tree(chat_id, user_id)
     elif cmd == "/text_bloom":
         if arg:
             apply_custom_text(chat_id, user_id, "bloom", arg)
@@ -593,6 +671,21 @@ def handle_message(msg: dict) -> None:
                     "Например:\n"
                     "С тобой мир теплее. | ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО\n"
                     "(или просто одну строку — поменяется только подпись)"
+                ),
+            })
+    elif cmd == "/text_tree":
+        if arg:
+            apply_custom_text(chat_id, user_id, "tree", arg)
+        else:
+            PENDING_STATE[str(user_id)] = {"mode": "text_tree"}
+            tg_call("sendMessage", {
+                "chat_id": chat_id,
+                "text": (
+                    "Отправь новый текст для ёлки:\n"
+                    "Поздравление (перенос строки через \\n) | слова на ветках\n\n"
+                    "Например:\n"
+                    "С Новым годом!\\nПусть будет тепло ❤️ | я тебя люблю\n"
+                    "(или просто одну строку — поменяется только поздравление)"
                 ),
             })
     elif cmd == "/music":
