@@ -16,6 +16,7 @@
       --muted: rgba(226, 228, 240, 0.58);
       --pink: #ff6fa3;
       --sage: #8fdba0;
+      --gold: #ffd36e;
       --accent: var(--pink);
       --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
       --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -30,39 +31,39 @@
       padding: 0;
       min-height: 100%;
       background:
-        radial-gradient(circle at 20% 18%, rgba(214, 48, 114, 0.12) 0%, transparent 40%),
-        radial-gradient(circle at 80% 78%, rgba(76, 152, 102, 0.10) 0%, transparent 42%),
+        radial-gradient(circle at 18% 18%, rgba(214, 48, 114, 0.11) 0%, transparent 40%),
+        radial-gradient(circle at 52% 84%, rgba(255, 200, 96, 0.08) 0%, transparent 42%),
+        radial-gradient(circle at 86% 24%, rgba(76, 152, 102, 0.10) 0%, transparent 42%),
         #000000;
       color: var(--text);
       font-family: var(--sans);
       -webkit-font-smoothing: antialiased;
     }
 
-    body[data-selected="lilies"] {
-      --accent: var(--sage);
-    }
+    body[data-selected="lilies"] { --accent: var(--sage); }
+    body[data-selected="tree"] { --accent: var(--gold); }
 
     .wrap {
       min-height: 100dvh;
-      max-width: 920px;
+      max-width: 1040px;
       margin: 0 auto;
-      padding: max(24px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+      padding: max(22px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 20px;
+      gap: 18px;
     }
 
     header {
       text-align: center;
-      max-width: 560px;
+      max-width: 580px;
     }
 
     h1 {
       margin: 0 0 6px;
       font-family: var(--mono);
-      font-size: clamp(20px, 3.8vw, 30px);
+      font-size: clamp(20px, 3.6vw, 30px);
       font-weight: 500;
       letter-spacing: -0.02em;
       color: #fff;
@@ -78,7 +79,7 @@
     .grid {
       width: 100%;
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 14px;
     }
 
@@ -112,6 +113,11 @@
     .card.lily[aria-pressed="true"] {
       border-color: rgba(143, 219, 160, 0.72);
       box-shadow: 0 22px 60px rgba(84, 164, 110, 0.20), 0 0 0 1px rgba(143, 219, 160, 0.22) inset;
+    }
+
+    .card.tree[aria-pressed="true"] {
+      border-color: rgba(255, 211, 110, 0.76);
+      box-shadow: 0 22px 60px rgba(255, 194, 72, 0.18), 0 0 0 1px rgba(255, 211, 110, 0.22) inset;
     }
 
     .card:focus-visible {
@@ -157,15 +163,13 @@
     }
 
     .card.rose[aria-pressed="true"] .check-badge {
-      background: var(--pink);
-      border-color: var(--pink);
-      color: #16040b;
+      background: var(--pink); border-color: var(--pink); color: #16040b;
     }
-
     .card.lily[aria-pressed="true"] .check-badge {
-      background: var(--sage);
-      border-color: var(--sage);
-      color: #06180a;
+      background: var(--sage); border-color: var(--sage); color: #06180a;
+    }
+    .card.tree[aria-pressed="true"] .check-badge {
+      background: var(--gold); border-color: var(--gold); color: #1e1302;
     }
 
     .meta {
@@ -187,11 +191,10 @@
     .title-group p {
       margin: 0;
       font-family: var(--mono);
-      font-size: 10.8px;
+      font-size: 10.6px;
       color: var(--muted);
     }
 
-    /* Composer panel */
     .composer {
       width: 100%;
       border-radius: 16px;
@@ -310,11 +313,20 @@
     }
 
     .toast.ok {
-      color: var(--sage);
+      color: var(--accent);
     }
 
-    @media (max-width: 620px) {
-      .preview { height: 150px; }
+    @media (max-width: 720px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .card.tree {
+        grid-column: 1 / -1;
+      }
+      .card.tree .preview {
+        height: 185px;
+      }
+      .preview { height: 148px; }
       .fields { grid-template-columns: 1fr; }
       .meta { padding: 10px 12px 11px; }
       .title-group h2 { font-size: 13px; }
@@ -328,7 +340,7 @@
   <main class="wrap">
     <header>
       <h1>3D ASCII Открытки</h1>
-      <p class="subtitle">Выбери цветок, при желании поменяй текст и отправь прямо в нужный чат в Telegram.</p>
+      <p class="subtitle">Выбери открытку, при желании поменяй текст и отправь прямо в нужный чат в Telegram.</p>
     </header>
 
     <section class="grid" aria-label="Выбор открытки">
@@ -357,17 +369,30 @@
           </div>
         </div>
       </button>
+
+      <button class="card tree" id="card-tree" type="button" aria-pressed="false" data-kind="tree">
+        <div class="preview">
+          <iframe src="./tree.html?embed=1" title="Предпросмотр ёлки" loading="lazy" tabindex="-1"></iframe>
+          <span class="check-badge" aria-hidden="true">✓</span>
+        </div>
+        <div class="meta">
+          <div class="title-group">
+            <h2>Новогодняя ёлка</h2>
+            <p>tree.html · сердце и звезда</p>
+          </div>
+        </div>
+      </button>
     </section>
 
     <section class="composer" aria-label="Настройка и отправка открытки">
       <div class="fields">
         <div class="field">
           <label for="inp-title" id="lbl-title">Заголовок сверху</label>
-          <input id="inp-title" type="text" maxlength="64" placeholder="с тобой даже тишина цветёт" autocomplete="off" />
+          <input id="inp-title" type="text" maxlength="100" placeholder="с тобой даже тишина цветёт" autocomplete="off" />
         </div>
         <div class="field">
           <label for="inp-word" id="lbl-word">Слово внутри лепестков</label>
-          <input id="inp-word" type="text" maxlength="48" placeholder="люблю тебя" autocomplete="off" />
+          <input id="inp-word" type="text" maxlength="64" placeholder="люблю тебя" autocomplete="off" />
         </div>
         <div class="field full">
           <label for="inp-audio">Ссылка на MP3 (необязательно — иначе мягкая встроенная мелодия)</label>
@@ -407,7 +432,6 @@
         } catch (_) {}
       }
 
-      // Decode compact UTF-8 base64url startapp payload (e.g. b_<b64>, l_<b64>)
       function decodeStartPayload(s) {
         try {
           const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
@@ -429,14 +453,19 @@
         window.location.replace("./lilies.html?gift=1");
         return;
       }
-      if (startParam.startsWith("b_") || startParam.startsWith("l_")) {
-        const isBloom = startParam.startsWith("b_");
+      if (lowStart === "tree" || lowStart === "fir" || lowStart === "newyear") {
+        window.location.replace("./tree.html?gift=1");
+        return;
+      }
+      if (startParam.startsWith("b_") || startParam.startsWith("l_") || startParam.startsWith("t_")) {
+        const prefix = startParam.slice(0, 2);
+        const target = prefix === "b_" ? "bloom" : (prefix === "l_" ? "lilies" : "tree");
         const decoded = decodeStartPayload(startParam.slice(2));
         const parts = decoded.split("|");
         const q = new URLSearchParams({ gift: "1" });
-        if (parts[0]) q.set(isBloom ? "title" : "msg", parts[0]);
+        if (parts[0]) q.set(target === "bloom" ? "title" : "msg", parts[0]);
         if (parts[1]) q.set("word", parts[1]);
-        window.location.replace(`./${isBloom ? "bloom" : "lilies"}.html?${q.toString()}`);
+        window.location.replace(`./${target}.html?${q.toString()}`);
         return;
       }
 
@@ -446,19 +475,26 @@
           titlePh: "с тобой даже тишина цветёт",
           wordLabel: "Слово внутри лепестков",
           wordPh: "люблю тебя",
-          btnWord: "открыть",
         },
         lilies: {
           titleLabel: "Подпись под букетом",
           titlePh: "В твоём свете расцветает всё вокруг.",
           wordLabel: "Слова на лепестках",
           wordPh: "ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО СИЯНИЕ",
-          btnWord: "Открыть подарок",
+        },
+        tree: {
+          titleLabel: "Новогоднее поздравление (можно через \\n)",
+          titlePh: "с новым годом, маленькая ❤️",
+          wordLabel: "Слова на ветках и сердце",
+          wordPh: "я тебя люблю",
         },
       };
 
-      const cardBloom = document.getElementById("card-bloom");
-      const cardLilies = document.getElementById("card-lilies");
+      const cards = {
+        bloom: document.getElementById("card-bloom"),
+        lilies: document.getElementById("card-lilies"),
+        tree: document.getElementById("card-tree"),
+      };
       const lblTitle = document.getElementById("lbl-title");
       const lblWord = document.getElementById("lbl-word");
       const inpTitle = document.getElementById("inp-title");
@@ -485,8 +521,9 @@
       function selectKind(kind) {
         selected = kind;
         document.body.dataset.selected = kind;
-        cardBloom.setAttribute("aria-pressed", String(kind === "bloom"));
-        cardLilies.setAttribute("aria-pressed", String(kind === "lilies"));
+        for (const [k, el] of Object.entries(cards)) {
+          el.setAttribute("aria-pressed", String(k === kind));
+        }
         const d = DEFAULTS[kind];
         lblTitle.textContent = d.titleLabel;
         inpTitle.placeholder = d.titlePh;
@@ -497,11 +534,11 @@
         }
       }
 
-      cardBloom.addEventListener("click", () => selectKind("bloom"));
-      cardLilies.addEventListener("click", () => selectKind("lilies"));
+      for (const [k, el] of Object.entries(cards)) {
+        el.addEventListener("click", () => selectKind(k));
+      }
 
       function buildPostcardUrl(absolute) {
-        const file = selected === "bloom" ? "bloom.html" : "lilies.html";
         const q = new URLSearchParams({ gift: "1" });
         const title = inpTitle.value.trim();
         const word = inpWord.value.trim();
@@ -509,7 +546,7 @@
         if (title) q.set(selected === "bloom" ? "title" : "msg", title);
         if (word) q.set("word", word);
         if (audio && /^https:\/\//i.test(audio)) q.set("audio", audio);
-        const rel = `./${file}?${q.toString()}`;
+        const rel = `./${selected}.html?${q.toString()}`;
         return absolute ? new URL(rel, window.location.href).href : rel;
       }
 
@@ -539,16 +576,13 @@
         const titleText = inpTitle.value.trim() || DEFAULTS[selected].titlePh;
         const fullUrl = buildPostcardUrl(true);
 
-        // Inside Telegram Mini App: open native chat picker with inline query prefilled!
         if (tg && tg.initData && typeof tg.switchInlineQuery === "function") {
           try {
-            const iq = buildInlineQuery();
-            tg.switchInlineQuery(iq, ["users", "groups", "channels"]);
+            tg.switchInlineQuery(buildInlineQuery(), ["users", "groups", "channels"]);
             return;
           } catch (_) {}
         }
 
-        // Fallback outside Telegram: open Telegram share sheet
         const share = `https://t.me/share/url?url=${encodeURIComponent(fullUrl)}&text=${encodeURIComponent(titleText)}`;
         window.open(share, "_blank", "noopener,noreferrer");
         showToast("Открыл отправку в Telegram — выбери чат.", true);
