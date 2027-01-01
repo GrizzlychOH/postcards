@@ -426,6 +426,9 @@
       // Custom text & audio from URL query params (safe textContent / fillText)
       // ------------------------------------------------------------------
       const urlParams = new URLSearchParams(window.location.search);
+      const isEmbed = urlParams.get("embed") === "1";
+      if (isEmbed) document.body.classList.add("is-embed");
+      if (urlParams.get("gift") === "1") document.body.classList.add("is-gift");
       const rawTitle = (urlParams.get("title") || "").trim().slice(0, 48);
       const rawMsg = (urlParams.get("msg") || urlParams.get("caption") || "").trim().slice(0, 120);
       const rawWord = (urlParams.get("word") || "").trim().slice(0, 96);
@@ -579,178 +582,215 @@
         }
       }
 
-      // 2) Lush 9-tier overlapping 3D spruce/fir tree with scalloped drooping boughs
+      // 2) Sculpted 6-tier 3D spruce/fir tree with crisp overhanging scalloped fronds
       const TREE_TOP_Y = 2.66;
-      const TREE_BOT_Y = -2.18;
-      const TIER_COUNT = 9;
+      const TREE_BOT_Y = -1.78;
+      const TIER_COUNT = 6;
       const treePts = [];
 
       {
-        // Central dense emerald core cone so no empty black holes show between boughs
-        for (let i = 0; i < 1500; i++) {
-          const u = Math.pow(rand(), 0.70); // denser toward base
-          const y = mix(TREE_TOP_Y - 0.12, TREE_BOT_Y + 0.08, u);
+        // Slender dark velvet inner trunk/core strictly to occlude far-back branches
+        // (kept deliberately recessed & dark so front scalloped tiers pop cleanly!)
+        for (let i = 0; i < 1100; i++) {
+          const u = Math.pow(rand(), 0.72);
+          const y = mix(TREE_TOP_Y - 0.18, TREE_BOT_Y + 0.14, u);
           const phi = rand() * Math.PI * 2;
-          const maxR = mix(0.14, 1.56, Math.pow(u, 0.92));
-          const r = maxR * (0.58 + 0.42 * rand());
-          const nx = Math.cos(phi) * 0.86;
-          const ny = 0.48;
-          const nz = Math.sin(phi) * 0.86;
+          const maxR = mix(0.08, 1.18, Math.pow(u, 0.90));
+          const r = maxR * (0.62 + 0.38 * rand());
+          const nx = Math.cos(phi) * 0.88;
+          const ny = 0.46;
+          const nz = Math.sin(phi) * 0.88;
           const nl = Math.hypot(nx, ny, nz) || 1;
+          const haloAng = phi + u * 2.2;
           treePts.push({
             x: Math.cos(phi) * r,
             y,
             z: Math.sin(phi) * r,
             nx: nx / nl, ny: ny / nl, nz: nz / nl,
-            u: 0.42,
-            tier: -2,
+            u: 0.25,
+            tier: 99,
             ft: u,
             phi,
-            lobeWave: 0.35,
-            tipHighlight: 0.12,
+            lobeShape: 0.12,
+            tipHighlight: 0.0,
             isCore: true,
             twinklePhase: rand() * Math.PI * 2,
-            twinkleFreq: 1.2 + rand() * 1.8,
+            twinkleFreq: 1.0 + rand() * 1.4,
             isFrost: false,
-            hx: Math.cos(phi + u * 2.1) * mix(0.92, 1.52, rand()),
-            hy: Math.sin(phi + u * 2.1) * mix(0.75, 1.28, rand()),
-            hz: (rand() - 0.5) * 0.45 - 0.35,
-            delay: (1 - u) * 0.18 + rand() * 0.10,
-            sparkleSeed: rand(),
+            hx: Math.cos(haloAng) * mix(0.75, 1.25, rand()),
+            hy: Math.sin(haloAng) * mix(0.62, 1.08, rand()) + 0.08,
+            hz: (rand() - 0.5) * 0.30 - 0.38,
+            delay: u * 0.40 + rand() * 0.08,
+            swirlDir: (rand() < 0.5 ? 1 : -1) * (0.55 + 0.4 * rand()),
           });
         }
 
-        // Overlapping scalloped frond whorls descending smoothly from apex to full base
+        // 6 bold, unmistakable bell-skirt tiers with deep valleys & rounded drooping branch tips
         for (let tier = 0; tier < TIER_COUNT; tier++) {
-          const ft = tier / (TIER_COUNT - 1); // 0 = top small whorl, 1 = bottom wide skirt
-          const tierY = mix(2.34, -1.78, Math.pow(ft, 0.96));
-          const outerR = mix(0.46, 2.48, Math.pow(ft, 0.88));
-          const boughs = 5 + Math.round(ft * 6); // 5 -> 11 natural drooping branches
-          const phase = tier * 0.93;
-          const droopAmt = mix(0.32, 0.34, Math.pow(ft, 0.72)) * (tier === TIER_COUNT - 1 ? 0.50 : 1.0);
+          const ft = tier / (TIER_COUNT - 1); // 0 = top small whorl, 1 = broad lower skirt
+          const tierY = mix(2.14, -1.52, Math.pow(ft, 0.96));
+          const outerR = mix(0.62, 2.58, Math.pow(ft, 0.88));
+          const boughs = 5 + tier; // 5, 6, 7, 8, 9, 10 distinct scalloped branches
+          const phase = tier * 1.07 + 0.35;
+          const droopAmt = mix(0.42, 0.50, Math.pow(ft, 0.72)) * (tier === TIER_COUNT - 1 ? 0.68 : 1.0);
 
-          const ringSteps = Math.round(mix(64, 156, ft));
-          const radSteps = Math.round(mix(12, 26, ft));
+          const ringSteps = Math.round(mix(88, 192, ft));
+          const radSteps = Math.round(mix(14, 28, ft));
           for (let ib = 0; ib < ringSteps; ib++) {
             const phi = (ib / ringSteps) * Math.PI * 2;
             const lobeRaw = 0.5 + 0.5 * Math.cos(boughs * (phi + phase));
-            const lobeWave = Math.pow(lobeRaw, 0.72);
-            const lobeLen = outerR * (tier === TIER_COUNT - 1 ? (0.80 + 0.22 * lobeWave) : (0.64 + 0.38 * lobeWave));
-            const boughNoise = 0.94 + 0.12 * Math.sin(phi * 11 + tier * 2.4);
+            // Sharp deep troughs between upper/middle branches; softer plush fans along bottom skirt
+            const lobeShape = Math.pow(lobeRaw, tier === TIER_COUNT - 1 ? 0.92 : 1.24);
+            const lobeLen = outerR * (tier === TIER_COUNT - 1 ? (0.68 + 0.34 * lobeShape) : (0.50 + 0.52 * lobeShape));
+            const boughNoise = 0.96 + 0.08 * Math.sin(phi * 13 + tier * 2.2);
             const tipR = lobeLen * boughNoise;
 
             for (let ir = 1; ir <= radSteps; ir++) {
-              const u = ir / radSteps; // 0 = inner trunk, 1 = outer branch tip
-              const r = tipR * u;
-              // Continuous cascading bough curve overlapping the whorl below
-              const droop = droopAmt * Math.pow(u, 1.45) * (0.62 + 0.42 * lobeWave);
-              const tipCurl = 0.06 * Math.pow(Math.max(0, u - 0.78) / 0.22, 2) * lobeWave;
-              // Slight pillow arch across each individual frond lobe for crisp 3D ridges
-              const ridgeArch = 0.095 * Math.sin(u * Math.PI) * lobeWave;
-              const y = tierY - droop + tipCurl + ridgeArch + (rand() - 0.5) * 0.036;
+              const u = ir / radSteps; // 0 = inner tucked neck, 1 = sculpted outer tip
+              const r = tipR * mix(0.18, 1.0, u);
+              const droop = droopAmt * Math.pow(u, 1.52) * (0.50 + 0.52 * lobeShape);
+              // Rounded pillow dome arch across each branch lobe + gentle outer lip curl
+              const ridgeArch = 0.14 * Math.sin(u * Math.PI * 0.92) * lobeShape;
+              const tipLip = -0.05 * Math.pow(Math.max(0, u - 0.84) / 0.16, 2) * lobeShape;
+              const y = tierY - droop + ridgeArch + tipLip + (rand() - 0.5) * 0.022;
               const x = Math.cos(phi) * r;
               const z = Math.sin(phi) * r;
 
-              // Normal tilted outward/upward along lobe ridges, darker inside troughs
-              const sideSlope = -Math.sin(boughs * (phi + phase)) * 0.34 * u;
-              const tx = Math.cos(phi) * (0.46 + 0.50 * u) - Math.sin(phi) * sideSlope;
-              const tz = Math.sin(phi) * (0.46 + 0.50 * u) + Math.cos(phi) * sideSlope;
-              const ty = 0.88 - 0.52 * u * (0.55 + 0.45 * lobeWave) + (u > 0.74 ? 0.18 * lobeWave : 0);
+              // Crisp 3D lobe normals: sides tilt sharply into dark inter-lobe creases
+              const sideSlope = -Math.sin(boughs * (phi + phase)) * 0.62 * Math.pow(u, 0.7);
+              const tx = Math.cos(phi) * (0.45 + 0.55 * u) - Math.sin(phi) * sideSlope;
+              const tz = Math.sin(phi) * (0.45 + 0.55 * u) + Math.cos(phi) * sideSlope;
+              const ty = 0.90 - 0.60 * u * (0.52 + 0.48 * lobeShape) + (u > 0.76 ? 0.24 * lobeShape : 0);
               const nl = Math.hypot(tx, ty, tz) || 1;
 
-              // Luminous frosted crest on front/outer scalloped bough tips
-              const tipHighlight =
-                Math.pow(u, 1.45) * (0.30 + 0.70 * lobeWave) +
-                (u > 0.80 ? 0.32 * lobeWave : 0);
+              // Bright crest highlights specifically on each individual branch ridge & tip!
+              const tipHighlight = clamp(
+                Math.pow(u, 1.35) * (0.18 + 0.82 * lobeShape) +
+                (u > 0.78 ? 0.42 * lobeShape : 0),
+                0, 1.35
+              );
               const sparkleSeed = rand();
-              const haloAngle = phi + tier * 0.65;
-              const haloR = mix(0.95, 1.65, 0.35 + 0.65 * ft * (0.3 + 0.7 * u));
+              const haloAngle = phi + tier * 0.55;
+              const haloR = mix(0.92, 1.56, 0.25 + 0.75 * ft * (0.3 + 0.7 * u));
               treePts.push({
                 x, y, z,
                 nx: tx / nl, ny: ty / nl, nz: tz / nl,
                 u, tier, ft,
                 phi,
-                lobeWave,
-                tipHighlight: clamp(tipHighlight, 0, 1.25),
+                lobeShape,
+                tipHighlight,
                 isCore: false,
                 twinklePhase: rand() * Math.PI * 2,
-                twinkleFreq: 1.5 + rand() * 2.4,
-                isFrost: sparkleSeed < 0.34 * Math.min(1, tipHighlight),
-                // Circular emerald halo framing the opening crimson heart (matches tree.mp4 00:14)
+                twinkleFreq: 1.5 + rand() * 2.3,
+                isFrost: sparkleSeed < 0.36 * Math.min(1, tipHighlight),
+                // Soft circular emerald wreath framing the opening crimson heart (tree.mp4 00:14.5-00:15)
                 hx: Math.cos(haloAngle) * haloR,
-                hy: Math.sin(haloAngle) * haloR * 0.86 + 0.08,
-                hz: Math.sin(haloAngle * 2) * 0.25 - 0.32,
-                delay: (1 - ft) * 0.20 + u * 0.16 + rand() * 0.06,
+                hy: Math.sin(haloAngle) * haloR * 0.88 + 0.08,
+                hz: Math.sin(haloAngle * 2) * 0.22 - 0.35,
+                // Top-to-bottom cascading branch unfold (`for branch of fir: await branch.unfold()`)
+                delay: ft * 0.48 + u * 0.14 + rand() * 0.04,
+                swirlDir: 1,
                 sparkleSeed,
               });
             }
           }
         }
 
-        // Crisp emerald peak cone right under the topper star / heart
-        for (let i = 0; i < 190; i++) {
-          const u = i / 190;
+        // Crisp pointed crown spire directly beneath the heart / star topper
+        for (let i = 0; i < 200; i++) {
+          const u = i / 200;
           const phi = i * 2.39996;
-          const r = (1 - u) * 0.38;
-          const y = mix(2.12, TREE_TOP_Y - 0.02, u);
+          const r = (1 - u) * 0.36;
+          const y = mix(2.08, TREE_TOP_Y - 0.02, u);
           treePts.push({
             x: Math.cos(phi) * r,
             y,
             z: Math.sin(phi) * r,
-            nx: Math.cos(phi) * 0.72,
-            ny: 0.70,
-            nz: Math.sin(phi) * 0.72,
-            u: 0.88,
+            nx: Math.cos(phi) * 0.74,
+            ny: 0.68,
+            nz: Math.sin(phi) * 0.74,
+            u: 0.90,
             tier: -1,
             ft: 0,
             phi,
-            lobeWave: 0.85,
-            tipHighlight: 0.78,
+            lobeShape: 0.90,
+            tipHighlight: 0.82,
             isCore: false,
             twinklePhase: rand() * Math.PI * 2,
-            twinkleFreq: 1.9 + rand() * 2.0,
-            isFrost: rand() < 0.30,
-            hx: Math.cos(phi) * 0.85,
-            hy: Math.sin(phi) * 0.72 + 0.15,
-            hz: -0.30,
-            delay: 0.18 + rand() * 0.10,
+            twinkleFreq: 1.8 + rand() * 2.0,
+            isFrost: rand() < 0.28,
+            hx: Math.cos(phi) * 0.82,
+            hy: Math.sin(phi) * 0.72 + 0.16,
+            hz: -0.32,
+            delay: 0.02 + rand() * 0.06,
+            swirlDir: 1,
             sparkleSeed: rand(),
           });
         }
       }
 
-      // 3) Silky golden spiral garland ribbon + stardust sparkles climbing from base to apex
+      // 3) Powdery golden fairy-dust spiral garland (NO hard neon vector stroke!)
       const SPIRAL_TURNS = 3.15;
-      const SPIRAL_PTS = 420;
-      const spiral = [];
-      for (let i = 0; i <= SPIRAL_PTS; i++) {
-        const s = i / SPIRAL_PTS; // 0 = bottom base, 1 = crown apex
-        const y = mix(-1.86, TREE_TOP_Y + 0.08, Math.pow(s, 0.96));
-        const rBase = mix(2.42, 0.07, Math.pow(s, 0.88));
-        const wobble = 0.06 * Math.sin(s * Math.PI * 10);
+      const SPIRAL_Y0 = -1.68;
+      const SPIRAL_Y1 = TREE_TOP_Y + 0.08;
+      const SPIRAL_R0 = 2.50;
+      const SPIRAL_R1 = 0.07;
+      const SPIRAL_THETA0 = 0.62;
+
+      function sampleSpiral(s) {
+        const y = mix(SPIRAL_Y0, SPIRAL_Y1, Math.pow(s, 0.96));
+        const rBase = mix(SPIRAL_R0, SPIRAL_R1, Math.pow(s, 0.88));
+        const wobble = 0.055 * Math.sin(s * Math.PI * 9);
         const r = Math.max(0.04, rBase + wobble);
-        const theta = s * Math.PI * 2 * SPIRAL_TURNS + 0.65;
-        spiral.push({
-          s, x: Math.cos(theta) * r, y, z: Math.sin(theta) * r, theta, r,
+        const theta = s * Math.PI * 2 * SPIRAL_TURNS + SPIRAL_THETA0;
+        return [Math.cos(theta) * r, y, Math.sin(theta) * r, theta, r];
+      }
+
+      // Pre-sample world-space polyline for fast golden bounce-light lookup on tree letters
+      const spiralSamples = [];
+      for (let i = 0; i <= 140; i++) {
+        const s = i / 140;
+        const [x, y, z] = sampleSpiral(s);
+        spiralSamples.push({ s, x, y, z });
+      }
+
+      // Helper for Gaussian-ish organic particle scatter
+      const gauss = () => ((rand() + rand() + rand()) / 3 - 0.5) * 2.4;
+
+      // Soft misty golden dust specks making up the luminous fairy-light garland
+      const spiralMist = [];
+      for (let i = 0; i < 180; i++) {
+        const s = i / 179;
+        const [x, y, z] = sampleSpiral(s);
+        spiralMist.push({
+          s, x, y, z,
+          rad: mix(4.8, 2.8, s) * (0.8 + 0.4 * rand()),
           phase: rand() * Math.PI * 2,
-          jitter: (rand() - 0.5) * 0.10,
-          jy: (rand() - 0.5) * 0.08,
-          ch: i % 6 === 0 ? "✦" : (i % 3 === 0 ? "⋆" : "·"),
         });
       }
 
-      // Generous ambient drifting gold dust specks trailing off the garland
-      const spiralDust = [];
-      for (let i = 0; i < 240; i++) {
+      const spiralParticles = [];
+      for (let i = 0; i < 1450; i++) {
         const s = rand();
-        const y = mix(-1.88, TREE_TOP_Y + 0.08, Math.pow(s, 0.96)) + (rand() - 0.5) * 0.28;
-        const rBase = mix(2.42, 0.08, Math.pow(s, 0.88)) + (rand() - 0.5) * 0.34;
-        const theta = s * Math.PI * 2 * SPIRAL_TURNS + 0.65 + (rand() - 0.5) * 0.24;
-        spiralDust.push({
-          s, x: Math.cos(theta) * rBase, y, z: Math.sin(theta) * rBase,
+        const [bx, by, bz, theta, br] = sampleSpiral(s);
+        const isCore = i < 820; // dense dreamy core vs airy loose outer fairy dust
+        const spreadR = isCore ? mix(0.11, 0.04, s) : mix(0.32, 0.14, s);
+        const spreadY = isCore ? mix(0.085, 0.032, s) : mix(0.24, 0.10, s);
+        const dr = gauss() * spreadR;
+        const dt = gauss() * (isCore ? 0.04 : 0.14);
+        const dy = gauss() * spreadY;
+        const rr = Math.max(0.02, br + dr);
+        spiralParticles.push({
+          s,
+          x: Math.cos(theta + dt) * rr,
+          y: by + dy,
+          z: Math.sin(theta + dt) * rr,
+          isCore,
+          size: isCore ? (0.62 + rand() * 0.92) : (0.55 + rand() * 1.15),
+          hueMix: rand(), // 0 = warm honey gold, 1 = sparkling champagne white
           phase: rand() * Math.PI * 2,
-          size: 0.75 + rand() * 1.45,
-          ch: rand() < 0.35 ? "✦" : (rand() < 0.72 ? "·" : "⋆"),
+          freq: 2.2 + rand() * 3.8,
+          glyph: !isCore && rand() < 0.18 ? (rand() < 0.5 ? "⋆" : "·") : "",
         });
       }
 
@@ -776,13 +816,18 @@
       const MONO_FONT = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
 
       const COLS = 104;
-      const ROWS = 82;
+      const ROWS = 84;
       const zbuf = new Float32Array(COLS * ROWS);
       const rBuf = new Uint8Array(COLS * ROWS);
       const gBuf = new Uint8Array(COLS * ROWS);
       const bBuf = new Uint8Array(COLS * ROWS);
       const aBuf = new Float32Array(COLS * ROWS);
       const cBuf = new Uint16Array(COLS * ROWS);
+      // Inter-tier / inter-lobe relief buffers (makes middle branches razor-clear while rotating!)
+      const kindBuf = new Uint8Array(COLS * ROWS); // 0=empty, 1=frond, 2=core, 3=heart
+      const tierBuf = new Int16Array(COLS * ROWS);
+      const uBuf = new Float32Array(COLS * ROWS);
+      const lobeBuf = new Float32Array(COLS * ROWS);
 
       const HEART_CHARS = Array.from(HEART_PHRASE);
       const TREE_CHARS = Array.from(TREE_PHRASE);
@@ -792,8 +837,8 @@
 
       function resize() {
         const rect = wrapEl.getBoundingClientRect();
-        viewW = Math.max(240, Math.floor(rect.width));
-        viewH = Math.max(260, Math.floor(rect.height));
+        viewW = Math.max(160, Math.floor(rect.width));
+        viewH = Math.max(120, Math.floor(rect.height));
         dpr = Math.min(window.devicePixelRatio || 1, 2);
 
         canvas.width = Math.floor(viewW * dpr);
@@ -811,13 +856,14 @@
         glowWideCanvas.height = Math.max(48, Math.floor(viewH * 0.22));
 
         const aspect = 0.64;
-        const byH = (viewH * 0.96) / ROWS;
-        const byW = (viewW * 0.96) / (COLS * aspect);
+        const padFactor = isEmbed ? 0.88 : 0.96;
+        const byH = (viewH * padFactor) / ROWS;
+        const byW = (viewW * padFactor) / (COLS * aspect);
         cellH = clamp(Math.min(byH, byW), 3.6, 9.4);
         cellW = cellH * aspect;
         fontPx = cellH * 0.96;
         gridOx = (viewW - COLS * cellW) * 0.5;
-        gridOy = (viewH - ROWS * cellH) * 0.5;
+        gridOy = (viewH - ROWS * cellH) * 0.5 + (isEmbed ? cellH * 1.4 : 0);
       }
 
       window.addEventListener("resize", resize);
@@ -887,46 +933,70 @@
         // 13.2s+      : heartfelt New Year wish fades in beneath shimmering gently rotating tree!
 
         const heartIntro = smoothstep(0.0, 0.85, t);
-        const riseT = easeInOutCubic(clamp((t - 1.55) / 2.25, 0, 1));
-        const treeReveal = smoothstep(0.95, 2.05, t);
-        const treeUnfold = clamp((t - 1.50) / 3.25, 0, 1);
+        const riseT = easeInOutCubic(clamp((t - 1.35) / 1.95, 0, 1));
+        const treeReveal = smoothstep(0.60, 1.75, t);
+        const treeUnfold = clamp((t - 1.30) / 3.10, 0, 1);
         const spiralProgress = clamp((t - 5.55) / 2.65, 0, 1);
         const spiralActive = t >= 5.55;
-        const starIn = smoothstep(8.05, 8.60, t);
+        const headS = spiralActive ? easeInOutCubic(spiralProgress) : -1;
+        const starIn = smoothstep(8.05, 8.50, t);
         const starOut = smoothstep(12.25, 13.15, t);
         const starStrength = starIn * (1 - starOut);
-        const heartTopVis = 1 - smoothstep(8.00, 8.45, t) + smoothstep(12.35, 13.05, t);
+        const heartTopVis = 1 - smoothstep(7.90, 8.28, t) + smoothstep(12.35, 13.05, t);
 
         const yaw = t * 0.24 + dragYaw;
-        const pitch = clamp(0.12 + dragPitch, -0.45, 0.85);
+        const pitch = clamp(0.14 + dragPitch, -0.45, 0.85);
         const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
         const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
 
-        const camDist = 11.6;
-        const projScale = 12.1;
+        const camDist = 11.4;
+        const projScale = 12.0;
         const cx = COLS * 0.5;
-        const cy = ROWS * 0.55;
+        const cy = ROWS * 0.555;
         const aspect = 0.64;
-        const rowUnit = ROWS * 0.120;
+        const rowUnit = ROWS * 0.118;
 
-        // Slightly more frontal-top key light so front boughs sparkle crisply
-        const flx = -0.34, fly = 0.62, flz = 0.71;
+        // Slightly frontal-top key light so front-facing branch crests sparkle sharply
+        const flx = -0.32, fly = 0.64, flz = 0.70;
         const fInv = 1 / Math.hypot(flx, fly, flz);
         const LX = flx * fInv, LY = fly * fInv, LZ = flz * fInv;
 
         zbuf.fill(-1e9);
         aBuf.fill(0);
         cBuf.fill(0);
+        kindBuf.fill(0);
+        tierBuf.fill(-99);
+        uBuf.fill(0);
+        lobeBuf.fill(0);
 
-        // 1) Render 3D Emerald Fir Tree (blooms outward from halo framing the starting heart)
+        // 1) Render 6-tier 3D Spruce with botanical swirl-curl unfolding & warm spiral bounce light
         if (treeReveal > 0.01) {
           const shimmerWave = (t * 0.85) % 1;
+          const warmFade = spiralActive ? smoothstep(5.55, 6.2, t) * mix(1.0, 0.72, smoothstep(8.5, 11.0, t)) : 0;
+
           for (let i = 0; i < treePts.length; i++) {
             const p = treePts[i];
-            const bt = easeOutCubic(clamp((treeUnfold - p.delay * 0.45) / (1 - p.delay * 0.45), 0, 1));
-            const wx = mix(p.hx, p.x, bt);
-            const wy = mix(p.hy, p.y, bt);
-            const wz = mix(p.hz, p.z, bt);
+            // Top-to-bottom sequential tier unfold with graceful upward wing-curl (tree.mp4 00:16.0 -> 00:17.5!)
+            const span = Math.max(0.28, 1 - p.delay * 0.78);
+            const rawBt = clamp((treeUnfold - p.delay * 0.78) / span, 0, 1);
+            const bt = easeInOutCubic(rawBt);
+
+            let wx = mix(p.hx, p.x, bt);
+            let wy = mix(p.hy, p.y, bt);
+            let wz = mix(p.hz, p.z, bt);
+
+            if (rawBt > 0 && rawBt < 1) {
+              // Sweeping botanical wing curl + gentle swirling pour from wreath into tiered conifer
+              const curlEnv = Math.sin(rawBt * Math.PI);
+              const tipLift = curlEnv * (0.34 + 0.58 * p.u) * (0.30 + 0.70 * p.ft);
+              const swirl = curlEnv * (0.52 + 0.35 * p.ft) * (p.isCore ? p.swirlDir : 1.0);
+              const cs = Math.cos(swirl), sn = Math.sin(swirl);
+              const sxw = wx * cs - wz * sn;
+              const szw = wx * sn + wz * cs;
+              wx = sxw;
+              wz = szw;
+              wy += tipLift;
+            }
 
             const rx = wx * cosY + wz * sinY;
             const rz = -wx * sinY + wz * cosY;
@@ -951,39 +1021,64 @@
 
             const ndl = Math.max(0, rnx * LX + rny * LY + fnz * LZ);
             const frontRim = Math.max(0, fnz);
-            const depthFog = mix(0.42, 1.08, clamp((fz + 2.5) / 5.0, 0, 1));
+            const depthFog = mix(0.40, 1.08, clamp((fz + 2.5) / 5.0, 0, 1));
             const tw = 0.5 + 0.5 * Math.sin(t * p.twinkleFreq + p.twinklePhase);
-            const litBoost = spiralActive ? smoothstep(5.6, 8.6, t) * (0.12 + 0.36 * Math.pow(tw, 2.5)) * p.tipHighlight : 0;
-            const frostWave = p.isFrost ? Math.pow(0.5 + 0.5 * Math.sin(t * 2.5 + p.phi * 2 + shimmerWave * 6.28), 2.4) * 0.52 : 0;
+            const litBoost = spiralActive ? smoothstep(5.6, 8.6, t) * (0.10 + 0.34 * Math.pow(tw, 2.5)) * p.tipHighlight : 0;
+            const frostWave = p.isFrost ? Math.pow(0.5 + 0.5 * Math.sin(t * 2.5 + p.phi * 2 + shimmerWave * 6.28), 2.5) * 0.48 : 0;
 
-            let shade;
             let rCol, gCol, bCol, alpha;
             if (p.isCore) {
-              // Deep shadowy interior boughs give high-contrast 3D depth under every tier
-              shade = clamp((0.12 + 0.38 * ndl + 0.14 * frontRim) * depthFog, 0.08, 0.62);
-              rCol = 6 + 22 * shade;
-              gCol = 36 + 98 * shade;
-              bCol = 28 + 72 * shade;
-              alpha = treeReveal * clamp(0.32 + 0.52 * shade, 0, 0.85);
+              // Very dark velvet pine interior strictly for 3D occlusion so front branches pop!
+              const shade = clamp((0.08 + 0.24 * ndl) * depthFog, 0.05, 0.32);
+              rCol = 4 + 12 * shade;
+              gCol = 24 + 58 * shade;
+              bCol = 18 + 42 * shade;
+              alpha = treeReveal * clamp(0.42 + 0.38 * shade, 0, 0.78);
             } else {
-              // High-contrast velvety pine -> bright emerald -> luminous icy mint crests!
-              const ridgeAO = mix(0.62, 1.12, p.lobeWave);
-              const rawShade = (0.18 + 0.66 * ndl + 0.24 * frontRim * p.lobeWave + 0.34 * p.tipHighlight + litBoost + frostWave) * ridgeAO * depthFog;
-              shade = clamp(rawShade, 0.12, 1.55);
+              // Strong inter-lobe relief: dark troughs -> rich emerald belly -> icy mint-white tips
+              const lobeContrast = mix(0.42, 1.18, p.lobeShape);
+              const uRamp = mix(0.50, 1.18, Math.pow(p.u, 0.85));
+              const rawShade = (0.18 + 0.64 * ndl + 0.22 * frontRim * p.lobeShape + 0.36 * p.tipHighlight + litBoost + frostWave) * lobeContrast * uRamp * depthFog;
+              const shade = clamp(rawShade, 0.09, 1.65);
 
-              const crest = smoothstep(0.68, 1.38, shade);
-              const snow = smoothstep(1.06, 1.52, shade);
-              rCol = mix(mix(8, 56, clamp(shade * 0.9, 0, 1)), 234, crest * 0.58 + snow * 0.42);
-              gCol = mix(mix(56, 198, clamp(shade * 0.92, 0, 1)), 255, crest * 0.52 + snow * 0.48);
-              bCol = mix(mix(40, 146, clamp(shade * 0.9, 0, 1)), 244, crest * 0.55 + snow * 0.45);
+              const crest = smoothstep(0.62, 1.32, shade);
+              const snow = smoothstep(1.00, 1.50, shade);
+              rCol = mix(mix(6, 48, clamp(shade * 0.88, 0, 1)), 234, crest * 0.56 + snow * 0.44);
+              gCol = mix(mix(42, 188, clamp(shade * 0.92, 0, 1)), 255, crest * 0.52 + snow * 0.48);
+              bCol = mix(mix(32, 140, clamp(shade * 0.90, 0, 1)), 244, crest * 0.54 + snow * 0.46);
 
-              if (p.isFrost && tw > 0.62 && bt > 0.55) {
-                const f = (tw - 0.62) / 0.38;
-                rCol = mix(rCol, 244, f * 0.82);
+              if (p.isFrost && tw > 0.64 && bt > 0.62) {
+                const f = (tw - 0.64) / 0.36;
+                rCol = mix(rCol, 246, f * 0.82);
                 gCol = mix(gCol, 255, f * 0.86);
                 bCol = mix(bCol, 250, f * 0.84);
               }
-              alpha = clamp(treeReveal * (0.42 + 0.58 * Math.min(1, shade * 0.92)), 0, 1);
+
+              // Warm golden proximity bounce-light where the fairy-dust garland wraps past the tree!
+              if (warmFade > 0.01 && bt > 0.65 && p.y >= SPIRAL_Y0 - 0.45 && p.y <= SPIRAL_Y1 + 0.35) {
+                const sEst = clamp((p.y - SPIRAL_Y0) / (SPIRAL_Y1 - SPIRAL_Y0), 0, 1);
+                if (sEst <= headS + 0.04) {
+                  const iCenter = Math.round(sEst * 140);
+                  const iLo = Math.max(0, iCenter - 5);
+                  const iHi = Math.min(140, iCenter + 5);
+                  let minD2 = 1e9;
+                  for (let k = iLo; k <= iHi; k++) {
+                    const sp = spiralSamples[k];
+                    if (sp.s > headS) break;
+                    const dx = p.x - sp.x, dy = p.y - sp.y, dz = p.z - sp.z;
+                    const d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 < minD2) minD2 = d2;
+                  }
+                  if (minD2 < 0.28) {
+                    const w = Math.pow(1 - Math.sqrt(minD2) / 0.53, 1.8) * warmFade;
+                    rCol = mix(rCol, 255, w * 0.62);
+                    gCol = mix(gCol, 232, w * 0.52);
+                    bCol = mix(bCol, 134, w * 0.38);
+                  }
+                }
+              }
+
+              alpha = clamp(treeReveal * (0.36 + 0.64 * Math.min(1, shade * 0.94)), 0, 1);
             }
 
             zbuf[idx] = fz;
@@ -991,13 +1086,79 @@
             gBuf[idx] = clamp(gCol, 0, 255);
             bBuf[idx] = clamp(bCol, 0, 255);
             aBuf[idx] = alpha;
+            kindBuf[idx] = p.isCore ? 2 : 1;
+            tierBuf[idx] = p.tier;
+            uBuf[idx] = p.u;
+            lobeBuf[idx] = p.lobeShape;
 
             const lIdx = (sx + sy * 17) % TREE_CHARS.length;
             const ch = TREE_CHARS[lIdx];
-            if (!p.isCore && p.isFrost && tw > 0.78) {
+            if (!p.isCore && p.isFrost && tw > 0.80 && p.u > 0.62) {
               cBuf[idx] = "✦".charCodeAt(0);
             } else {
               cBuf[idx] = (ch === " " ? "·" : ch).charCodeAt(0);
+            }
+          }
+
+          // 1b) Z-buffer Inter-Tier Overhang Shadow AO & Crisp Branch-Tip Contour Rim!
+          // (Separates every individual branch skirt & front tip right across the middle of the tree!)
+          if (treeUnfold > 0.45) {
+            const reliefStrength = smoothstep(0.45, 0.92, treeUnfold);
+            for (let r = 1; r < ROWS - 1; r++) {
+              for (let c = 1; c < COLS - 1; c++) {
+                const idx = r * COLS + c;
+                if (kindBuf[idx] !== 1) continue;
+                const myTier = tierBuf[idx];
+                const myZ = zbuf[idx];
+                const myU = uBuf[idx];
+                const myLobe = lobeBuf[idx];
+
+                const up1 = idx - COLS;
+                const up2 = r >= 2 ? idx - COLS * 2 : up1;
+                const dn1 = idx + COLS;
+                const lf = idx - 1;
+                const rt = idx + 1;
+
+                // Deep overhang shadow directly beneath any upper tier or closer branch edge
+                let underUpper = false;
+                if (kindBuf[up1] === 1 && ((tierBuf[up1] < myTier && zbuf[up1] > myZ - 0.10) || zbuf[up1] > myZ + 0.34)) {
+                  underUpper = true;
+                } else if (kindBuf[up2] === 1 && tierBuf[up2] < myTier && zbuf[up2] > myZ + 0.05) {
+                  underUpper = true;
+                }
+
+                if (underUpper) {
+                  const dim = mix(1.0, 0.36, reliefStrength);
+                  rBuf[idx] = Math.round(rBuf[idx] * dim);
+                  gBuf[idx] = Math.round(gBuf[idx] * dim * 1.08);
+                  bBuf[idx] = Math.round(bBuf[idx] * dim * 1.12);
+                  aBuf[idx] = clamp(aBuf[idx] * mix(1.0, 0.68, reliefStrength), 0.10, 1);
+                  continue;
+                }
+
+                // Crisp snowy icy-mint edge rim along the hanging scalloped tip of every front branch!
+                const isTipEdge =
+                  myU > 0.66 && myLobe > 0.36 && (
+                    kindBuf[dn1] === 0 ||
+                    kindBuf[dn1] === 2 ||
+                    (kindBuf[dn1] === 1 && (tierBuf[dn1] > myTier || myZ > zbuf[dn1] + 0.24)) ||
+                    (myU > 0.88 && (kindBuf[lf] === 0 || kindBuf[rt] === 0 || (tierBuf[lf] !== myTier && zbuf[lf] < myZ - 0.22) || (tierBuf[rt] !== myTier && zbuf[rt] < myZ - 0.22)))
+                  );
+
+                if (isTipEdge) {
+                  const boost = reliefStrength * clamp(0.42 + 0.45 * myLobe, 0, 0.78);
+                  rBuf[idx] = Math.round(mix(rBuf[idx], 232, boost * 0.82));
+                  gBuf[idx] = Math.round(mix(gBuf[idx], 255, boost * 0.90));
+                  bBuf[idx] = Math.round(mix(bBuf[idx], 246, boost * 0.86));
+                  aBuf[idx] = clamp(aBuf[idx] + boost * 0.28, 0, 1);
+                } else if (myLobe < 0.28 && myU > 0.35) {
+                  // Carve subtle dark velvet crease between neighboring front lobes
+                  const vDim = mix(1.0, mix(0.48, 0.95, myLobe / 0.28), reliefStrength);
+                  rBuf[idx] = Math.round(rBuf[idx] * vDim);
+                  gBuf[idx] = Math.round(gBuf[idx] * vDim);
+                  bBuf[idx] = Math.round(bBuf[idx] * vDim);
+                }
+              }
             }
           }
         }
@@ -1056,6 +1217,7 @@
             gBuf[idx] = clamp(gCol, 0, 255);
             bBuf[idx] = clamp(bCol, 0, 255);
             aBuf[idx] = clamp(heartIntro * heartTopVis * (0.64 + 0.36 * sh), 0, 1);
+            kindBuf[idx] = 3;
 
             const lIdx = (sx + sy * 5) % HEART_CHARS.length;
             const ch = HEART_CHARS[lIdx];
@@ -1063,7 +1225,7 @@
           }
         }
 
-        // Sharp offscreen text layer + back ribbon layer (true 3D front/back occlusion!)
+        // Sharp offscreen text layer + back fairy-dust layer (true 3D front/back occlusion!)
         sharpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         sharpCtx.clearRect(0, 0, viewW, viewH);
         sharpCtx.textAlign = "center";
@@ -1072,6 +1234,9 @@
 
         backRibbonCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         backRibbonCtx.clearRect(0, 0, viewW, viewH);
+        backRibbonCtx.textAlign = "center";
+        backRibbonCtx.textBaseline = "middle";
+        backRibbonCtx.font = `600 ${(fontPx * 0.92).toFixed(2)}px ${MONO_FONT}`;
 
         // Helper: project a 3D spiral point into pixel coords
         function projectSpiral(x, y, z) {
@@ -1089,122 +1254,93 @@
           };
         }
 
-        // 3a) Draw silky golden ribbon — back pass goes BEHIND tree letters, front pass ON TOP!
-        let projSpiral = null;
+        // Helper: render soft misty golden fairy-dust trail (NO hard solid vector stroke!)
+        function drawFairyDustPass(targetCtx, wantFront, settleDim) {
+          targetCtx.save();
+          targetCtx.globalCompositeOperation = "lighter";
+
+          // Layer A: ultra-soft hazy amber mist puffs
+          for (let i = 0; i < spiralMist.length; i++) {
+            const m = spiralMist[i];
+            if (m.s > headS) break;
+            const pt = projectSpiral(m.x, m.y, m.z);
+            if (!pt) continue;
+            const isFront = pt.rz > -0.10;
+            if (isFront !== wantFront) continue;
+            const distHead = Math.max(0, headS - m.s);
+            const comet = spiralProgress < 1 ? Math.exp(-distHead * 18) : 0;
+            const breathe = 0.78 + 0.22 * Math.sin(t * 2.1 + m.phase);
+            const baseA = (wantFront ? mix(0.056, 0.036, settleDim) : 0.015) * breathe + comet * 0.095;
+            const rad = m.rad * (1 + comet * 0.45);
+            const grad = targetCtx.createRadialGradient(pt.px, pt.py, 0, pt.px, pt.py, rad);
+            grad.addColorStop(0.0, `rgba(255, 224, 134, ${clamp(baseA * 1.45, 0, 0.42).toFixed(3)})`);
+            grad.addColorStop(0.5, `rgba(255, 184, 68, ${clamp(baseA * 0.65, 0, 0.24).toFixed(3)})`);
+            grad.addColorStop(1.0, "rgba(255, 160, 40, 0)");
+            targetCtx.fillStyle = grad;
+            targetCtx.beginPath();
+            targetCtx.arc(pt.px, pt.py, rad, 0, Math.PI * 2);
+            targetCtx.fill();
+          }
+
+          // Layer B: organic powdery twinkling golden stardust cluster particles
+          for (let i = 0; i < spiralParticles.length; i++) {
+            const sp = spiralParticles[i];
+            if (sp.s > headS) continue;
+            const driftY = sp.isCore ? 0 : Math.sin(t * 1.4 + sp.phase) * 0.045;
+            const pt = projectSpiral(sp.x, sp.y + driftY, sp.z);
+            if (!pt) continue;
+            const isFront = pt.rz > -0.10;
+            if (isFront !== wantFront) continue;
+
+            const distHead = Math.max(0, headS - sp.s);
+            const comet = spiralProgress < 1 ? Math.exp(-distHead * 16) : 0;
+            const tw = 0.5 + 0.5 * Math.sin(t * sp.freq + sp.phase);
+            const sparkle = sp.isCore ? mix(0.28, 0.92, Math.pow(tw, 1.4)) : Math.pow(tw, 2.4) * 0.85;
+            const depth = wantFront ? mix(0.76, 0.54, settleDim) : 0.22;
+            const al = clamp((sparkle * depth) + comet * (sp.isCore ? 0.62 : 0.35), 0, 0.96);
+            if (al < 0.05) continue;
+
+            const rr = 255;
+            const gg = Math.round(mix(188, 246, clamp(sp.hueMix * 0.65 + comet * 0.5 + tw * 0.25, 0, 1)));
+            const bb = Math.round(mix(64, 212, clamp(sp.hueMix * 0.65 + comet * 0.55, 0, 1)));
+            targetCtx.fillStyle = `rgba(${rr},${gg},${bb},${al.toFixed(3)})`;
+
+            if (sp.glyph && tw > 0.72) {
+              targetCtx.fillText(sp.glyph, pt.px, pt.py);
+            } else {
+              const rPx = sp.size * (wantFront ? 0.88 : 0.62) * (1 + comet * 0.35);
+              targetCtx.beginPath();
+              targetCtx.arc(pt.px, pt.py, rPx, 0, Math.PI * 2);
+              targetCtx.fill();
+            }
+          }
+          targetCtx.restore();
+        }
+
+        const settleDim = smoothstep(8.6, 11.4, t);
+        if (spiralActive) drawFairyDustPass(backRibbonCtx, false, settleDim);
+
+        // Draw crisp pixel-snapped tree & heart mosaic onto sharpCtx
+        for (let r = 0; r < ROWS; r++) {
+          const pyScr = Math.round(gridOy + (r + 0.5) * cellH);
+          for (let c = 0; c < COLS; c++) {
+            const idx = r * COLS + c;
+            const al = aBuf[idx];
+            if (al <= 0.02 || cBuf[idx] === 0) continue;
+            const pxScr = Math.round(gridOx + (c + 0.5) * cellW);
+            sharpCtx.fillStyle = `rgba(${rBuf[idx]},${gBuf[idx]},${bBuf[idx]},${al.toFixed(3)})`;
+            sharpCtx.fillText(String.fromCharCode(cBuf[idx]), pxScr, pyScr);
+          }
+        }
+
         if (spiralActive) {
-          const headS = easeInOutCubic(spiralProgress);
-          const settleDim = smoothstep(8.6, 11.2, t);
-          projSpiral = [];
-          for (let i = 0; i < spiral.length; i++) {
-            const sp = spiral[i];
-            if (sp.s > headS) break;
-            const pt = projectSpiral(sp.x, sp.y, sp.z);
-            if (!pt) continue;
-            pt.s = sp.s;
-            pt.phase = sp.phase;
-            pt.ch = sp.ch;
-            projSpiral.push(pt);
-          }
-
-          const strokeRibbonPass = (targetCtx, wantFront) => {
-            targetCtx.save();
-            targetCtx.lineCap = "round";
-            targetCtx.lineJoin = "round";
-            for (let i = 1; i < projSpiral.length; i++) {
-              const a = projSpiral[i - 1];
-              const b = projSpiral[i];
-              const midRz = (a.rz + b.rz) * 0.5;
-              const isFront = midRz > -0.08;
-              if (isFront !== wantFront) continue;
-
-              const distHead = Math.max(0, headS - b.s);
-              const comet = spiralProgress < 1 ? Math.exp(-distHead * 18) : 0;
-              const depthFade = wantFront ? mix(0.92, 0.72, settleDim) : mix(0.32, 0.22, settleDim);
-              const widthScale = mix(0.85, 0.55, b.s);
-              const outerW = (wantFront ? 3.8 : 2.8) * widthScale + comet * 4.2;
-              const coreW = (wantFront ? 1.55 : 0.9) * widthScale + comet * 1.9;
-
-              targetCtx.strokeStyle = `rgba(255, 198, 76, ${clamp(depthFade * 0.42 + comet * 0.35, 0, 0.95).toFixed(3)})`;
-              targetCtx.lineWidth = outerW;
-              targetCtx.beginPath();
-              targetCtx.moveTo(a.px, a.py);
-              targetCtx.lineTo(b.px, b.py);
-              targetCtx.stroke();
-
-              targetCtx.strokeStyle = `rgba(255, 246, 206, ${clamp(depthFade * 0.88 + comet * 0.5, 0, 1).toFixed(3)})`;
-              targetCtx.lineWidth = coreW;
-              targetCtx.beginPath();
-              targetCtx.moveTo(a.px, a.py);
-              targetCtx.lineTo(b.px, b.py);
-              targetCtx.stroke();
-            }
-            targetCtx.restore();
-          };
-
-          strokeRibbonPass(backRibbonCtx, false);
-
-          // Draw crisp pixel-snapped tree & heart mosaic onto sharpCtx
-          for (let r = 0; r < ROWS; r++) {
-            const pyScr = Math.round(gridOy + (r + 0.5) * cellH);
-            for (let c = 0; c < COLS; c++) {
-              const idx = r * COLS + c;
-              const al = aBuf[idx];
-              if (al <= 0.02 || cBuf[idx] === 0) continue;
-              const pxScr = Math.round(gridOx + (c + 0.5) * cellW);
-              sharpCtx.fillStyle = `rgba(${rBuf[idx]},${gBuf[idx]},${bBuf[idx]},${al.toFixed(3)})`;
-              sharpCtx.fillText(String.fromCharCode(cBuf[idx]), pxScr, pyScr);
-            }
-          }
-
-          strokeRibbonPass(sharpCtx, true);
-
-          // Bright shooting comet head while spiralling upward
-          if (spiralProgress < 0.995 && projSpiral.length > 0) {
-            const tip = projSpiral[projSpiral.length - 1];
-            drawStar(sharpCtx, tip.px, tip.py, clamp(cellH * 1.45, 7, 13), 0.95);
-          }
-
-          // Twinkling golden stardust & fine sparkles clinging along the silky ribbon
-          for (let i = 0; i < projSpiral.length; i += 4) {
-            const p = projSpiral[i];
-            const isFront = p.rz > -0.08;
-            const tw = 0.5 + 0.5 * Math.sin(t * 4.4 + p.phase);
-            if (tw < 0.42) continue;
-            const al = (isFront ? 0.85 : 0.25) * ((tw - 0.42) / 0.58);
-            const tCtx = isFront ? sharpCtx : backRibbonCtx;
-            tCtx.fillStyle = `rgba(255, 248, 214, ${al.toFixed(3)})`;
-            const sz = isFront ? 1.55 : 1.0;
-            tCtx.beginPath();
-            tCtx.arc(p.px, p.py, sz, 0, Math.PI * 2);
-            tCtx.fill();
-          }
-
-          for (let i = 0; i < spiralDust.length; i++) {
-            const d = spiralDust[i];
-            if (d.s > headS) continue;
-            const pt = projectSpiral(d.x, d.y + Math.sin(t * 1.5 + d.phase) * 0.05, d.z);
-            if (!pt) continue;
-            const isFront = pt.rz > -0.08;
-            const tw = Math.pow(0.5 + 0.5 * Math.sin(t * 3.8 + d.phase), 2.2);
-            const al = tw * (isFront ? 0.92 : 0.22);
-            if (al < 0.06) continue;
-            const tCtx = isFront ? sharpCtx : backRibbonCtx;
-            tCtx.fillStyle = `rgba(255, 224, 136, ${al.toFixed(3)})`;
-            tCtx.beginPath();
-            tCtx.arc(pt.px, pt.py, d.size * (isFront ? 0.95 : 0.7), 0, Math.PI * 2);
-            tCtx.fill();
-          }
-        } else {
-          // Draw crisp pixel-snapped mosaic directly before spiral starts
-          for (let r = 0; r < ROWS; r++) {
-            const pyScr = Math.round(gridOy + (r + 0.5) * cellH);
-            for (let c = 0; c < COLS; c++) {
-              const idx = r * COLS + c;
-              const al = aBuf[idx];
-              if (al <= 0.02 || cBuf[idx] === 0) continue;
-              const pxScr = Math.round(gridOx + (c + 0.5) * cellW);
-              sharpCtx.fillStyle = `rgba(${rBuf[idx]},${gBuf[idx]},${bBuf[idx]},${al.toFixed(3)})`;
-              sharpCtx.fillText(String.fromCharCode(cBuf[idx]), pxScr, pyScr);
+          drawFairyDustPass(sharpCtx, true, settleDim);
+          // Soft radiant shooting spark burst at moving comet head while ascending
+          if (spiralProgress < 0.995) {
+            const [hx, hy, hz] = sampleSpiral(headS);
+            const tip = projectSpiral(hx, hy, hz);
+            if (tip && tip.rz > -0.18) {
+              drawStar(sharpCtx, tip.px, tip.py, clamp(cellH * 1.35, 6, 12), 0.90);
             }
           }
         }
@@ -1269,9 +1405,6 @@
       // Playback controls, pointer drag, visibility pause, reduced motion
       // ------------------------------------------------------------------
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const isEmbed = urlParams.get("embed") === "1";
-      if (isEmbed) document.body.classList.add("is-embed");
-      if (urlParams.get("gift") === "1") document.body.classList.add("is-gift");
 
       let playing = !reducedMotion;
       let simTime = isEmbed ? 9.8 : (reducedMotion ? 14.0 : 0.0);
