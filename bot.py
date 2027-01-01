@@ -2,7 +2,7 @@
 """
 Telegram-бот для 3D ASCII-открыток (Telegram Mini App).
 Поддерживает:
-  • смену текста прямо из Telegram (/text_bloom, /text_lilies, /reset)
+  • смену текста прямо из Telegram (/text_bloom, /text_lilies, /text_tree, /reset)
   • отправку своей музыки (MP3/аудио/голосовое) прямо боту
   • inline-кнопки, как в видео
 Работает на стандартной библиотеке Python 3 (без pip install).
@@ -117,8 +117,18 @@ def tg_call(method: str, payload: dict | None = None, timeout: int = 35) -> dict
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json; charset=utf-8"
+    proxy = (
+        os.environ.get("HTTPS_PROXY")
+        or os.environ.get("https_proxy")
+        or os.environ.get("ALL_PROXY")
+        or os.environ.get("all_proxy")
+        or ""
+    ).strip()
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({"https": proxy, "http": proxy})
+    ) if proxy else urllib.request.build_opener()
     req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with opener.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -357,7 +367,8 @@ def send_gift_lilies(chat_id: int, user_id: int) -> None:
 
 
 def send_gift_tree(chat_id: int, user_id: int) -> None:
-    msg = user_cfg(user_id).get("tree", {}).get("msg") or "для тебя"
+    raw_msg = user_cfg(user_id).get("tree", {}).get("msg") or "для тебя"
+    msg = raw_msg.replace("\\n", "\n")
     tg_call("sendMessage", {
         "chat_id": chat_id,
         "text": msg,
@@ -381,20 +392,25 @@ def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> No
         raw_kind = parts[0].lower()
         if raw_kind in ("lilies", "lily"):
             kind = "lilies"
-            fallback_msg = l_cfg.get("msg") or DEFAULT_LILIES_MSG
+            saved_msg = l_cfg.get("msg") or ""
+            fallback_chat = saved_msg or DEFAULT_LILIES_MSG
             btn_text = "Открыть подарок"
             label = "Сияющие лилии"
         elif raw_kind in ("tree", "fir", "newyear"):
             kind = "tree"
-            fallback_msg = t_cfg.get("msg") or "для тебя"
+            saved_msg = t_cfg.get("msg") or ""
+            fallback_chat = saved_msg or "для тебя"
             btn_text = "открыть"
             label = "Новогодняя ёлка"
         else:
             kind = "bloom"
-            fallback_msg = b_cfg.get("title") or DEFAULT_BLOOM_TITLE
+            saved_msg = b_cfg.get("title") or ""
+            fallback_chat = saved_msg or DEFAULT_BLOOM_TITLE
             btn_text = "открыть"
             label = "Роза"
-        title = parts[1] if len(parts) > 1 and parts[1] else fallback_msg
+        explicit_msg = parts[1] if len(parts) > 1 and parts[1] else ""
+        chat_text = (explicit_msg or fallback_chat).replace("\\n", "\n")
+        url_msg = explicit_msg or saved_msg
         word = parts[2] if len(parts) > 2 else ""
         audio = parts[3] if len(parts) > 3 else ""
         if audio and not audio.startswith("https://"):
@@ -404,10 +420,10 @@ def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> No
                 "type": "article",
                 "id": f"custom-{hashlib.sha256(q.encode('utf-8')).hexdigest()[:10]}",
                 "title": f"{label} — отправить открытку",
-                "description": title,
-                "input_message_content": {"message_text": title},
+                "description": chat_text.replace("\n", " "),
+                "input_message_content": {"message_text": chat_text},
                 "reply_markup": {
-                    "inline_keyboard": [[{"text": btn_text, "url": direct_link(kind, title, word, audio)}]]
+                    "inline_keyboard": [[{"text": btn_text, "url": direct_link(kind, url_msg, word, audio)}]]
                 },
             }
         ]
@@ -420,7 +436,7 @@ def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> No
     l_msg = l_cfg.get("msg") or DEFAULT_LILIES_MSG
     l_word = l_cfg.get("word") or ""
     l_audio = l_cfg.get("audio") or ""
-    t_msg = t_cfg.get("msg") or "для тебя"
+    t_msg = (t_cfg.get("msg") or "для тебя").replace("\\n", "\n")
     t_word = t_cfg.get("word") or ""
     t_audio = t_cfg.get("audio") or ""
     results = [
@@ -428,7 +444,7 @@ def handle_inline_query(query_id: str, user_id: int, query_text: str = "") -> No
             "type": "article",
             "id": "gift-tree",
             "title": "Новогодняя ёлка — сердце и звезда",
-            "description": t_msg,
+            "description": t_msg.replace("\n", " "),
             "input_message_content": {"message_text": t_msg},
             "reply_markup": {
                 "inline_keyboard": [[{"text": "открыть", "url": direct_link("tree", t_cfg.get("msg") or "", t_word, t_audio)}]]
@@ -736,6 +752,23 @@ def main() -> None:
     print(f"Mini App URL: {WEBAPP_URL}")
 
     start_audio_server()
+
+    try:
+        tg_call("setMyCommands", {
+            "commands": [
+                {"command": "start", "description": "Меню всех 3D-открыток"},
+                {"command": "tree", "description": "Новогодняя ёлка с сердцем и звездой"},
+                {"command": "bloom", "description": "3D-роза"},
+                {"command": "lilies", "description": "Букет сияющих лилий"},
+                {"command": "text_tree", "description": "Изменить текст на ёлке"},
+                {"command": "text_bloom", "description": "Изменить текст на розе"},
+                {"command": "text_lilies", "description": "Изменить текст на лилиях"},
+                {"command": "music", "description": "Прикрепить свою музыку"},
+                {"command": "reset", "description": "Сбросить тексты и музыку"},
+            ]
+        })
+    except Exception as exc:
+        print(f"Примечание: команды меню не обновлены ({exc}).")
 
     try:
         tg_call("setChatMenuButton", {
