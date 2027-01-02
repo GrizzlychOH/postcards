@@ -276,13 +276,57 @@ def build_tree_url(user_id: int) -> str:
     return build_card_url(user_id, "tree")
 
 
+# Compact 6-bit codec mapping directly onto Telegram startapp alphabet [A-Za-z0-9_-]
+# Lets ~55+ Cyrillic chars + ❤️ fit cleanly inside Telegram's 64-char startapp limit
+# so inline cards ALWAYS open directly inside the Telegram Mini App (not external browser!).
+_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+_C6_ALPHA = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789 ,.!?-)(\n|❤:;\"'•—+"
+_C6_SHIFT = 61
+_C6_ESC = 62
+_C6_SLASH = 63
+_C6_MAP = {ch: idx for idx, ch in enumerate(_C6_ALPHA)}
+_C6_MAP["/"] = _C6_SLASH
+_C6_LOWER_RU = set("абвгдеёжзийклмнопрстуфхцчшщъыьэюя")
+
+
+def encode_compact6(text: str) -> str:
+    norm = text.replace("\\n", "\n").replace("❤️", "❤")
+    out = []
+    for ch in norm:
+        if ch in _C6_MAP:
+            out.append(_B64[_C6_MAP[ch]])
+        elif ch.lower() in _C6_LOWER_RU and ch != ch.lower():
+            out.append(_B64[_C6_SHIFT])
+            out.append(_B64[_C6_MAP[ch.lower()]])
+        else:
+            cp = ord(ch)
+            if cp <= 0x3FFFF:
+                out.append(_B64[_C6_ESC])
+                out.append(_B64[(cp >> 12) & 63])
+                out.append(_B64[(cp >> 6) & 63])
+                out.append(_B64[cp & 63])
+    return "".join(out)
+
+
 def encode_startapp(kind: str, title: str = "", msg: str = "", word: str = "") -> str | None:
-    """Compact UTF-8 base64url startapp payload (<= 64 chars for native Mini App sheet)."""
-    prefix = "b_" if kind == "bloom" else ("l_" if kind == "lilies" else "t_")
-    raw = f"{title}|{msg}|{word}"
-    encoded = base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
-    token = prefix + encoded
-    return token if len(token) <= 64 else None
+    """Pack (title, msg, word) into <= 64 chars for native Telegram Mini App launch."""
+    parts = [title, msg, word]
+    while parts and not parts[-1]:
+        parts.pop()
+    raw = "|".join(parts)
+    if not raw:
+        return kind
+
+    c_prefix = "B_" if kind == "bloom" else ("L_" if kind == "lilies" else "T_")
+    u_prefix = "b_" if kind == "bloom" else ("l_" if kind == "lilies" else "t_")
+
+    cand_compact = c_prefix + encode_compact6(raw)
+    cand_utf8 = u_prefix + base64.urlsafe_b64encode(raw.encode("utf-8")).decode("ascii").rstrip("=")
+
+    candidates = [c for c in (cand_compact, cand_utf8) if len(c) <= 64]
+    if not candidates:
+        return None
+    return min(candidates, key=len)
 
 
 def direct_link(kind: str, title: str = "", msg: str = "", word: str = "", audio: str = "") -> str:
