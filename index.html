@@ -436,6 +436,89 @@
         } catch (_) {}
       }
 
+      const BOT_USERNAME = (params.get("bot") || "PostcardsGrBot").trim().replace(/^@/, "");
+      const MINI_APP_SHORT_NAME = (params.get("app") || "gift").trim();
+
+      const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+      const B64_REV = Object.fromEntries(Array.from(B64, (c, i) => [c, i]));
+      const C6_ALPHA = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя0123456789 ,.!?-)(\n|❤:;\"'•—+";
+      const C6_SHIFT = 61;
+      const C6_ESC = 62;
+      const C6_SLASH = 63;
+      const C6_MAP = { "/": C6_SLASH };
+      Array.from(C6_ALPHA).forEach((ch, i) => { C6_MAP[ch] = i; });
+      const C6_RU = new Set("абвгдеёжзийклмнопрстуфхцчшщъыьэюя");
+
+      function encodeCompact6(text) {
+        const norm = text.replace(/\\n/g, "\n").replace(/\u2764\uFE0F/g, "\u2764");
+        let out = "";
+        for (const ch of norm) {
+          if (C6_MAP[ch] !== undefined) {
+            out += B64[C6_MAP[ch]];
+          } else {
+            const lo = ch.toLowerCase();
+            if (C6_RU.has(lo) && ch !== lo) {
+              out += B64[C6_SHIFT] + B64[C6_MAP[lo]];
+            } else {
+              const cp = ch.codePointAt(0);
+              if (cp <= 0x3ffff) {
+                out += B64[C6_ESC] + B64[(cp >> 12) & 63] + B64[(cp >> 6) & 63] + B64[cp & 63];
+              }
+            }
+          }
+        }
+        return out;
+      }
+
+      function decodeCompact6(s) {
+        let out = "";
+        let shift = false;
+        for (let i = 0; i < s.length; i++) {
+          const code = B64_REV[s[i]];
+          if (code === undefined) continue;
+          if (code === C6_SHIFT) {
+            shift = true;
+          } else if (code === C6_ESC && i + 3 < s.length) {
+            const c1 = B64_REV[s[i + 1]] ?? 0;
+            const c2 = B64_REV[s[i + 2]] ?? 0;
+            const c3 = B64_REV[s[i + 3]] ?? 0;
+            i += 3;
+            out += String.fromCodePoint((c1 << 12) | (c2 << 6) | c3);
+            shift = false;
+          } else if (code === C6_SLASH) {
+            out += "/";
+            shift = false;
+          } else if (code < C6_ALPHA.length) {
+            let ch = C6_ALPHA[code];
+            if (ch === "\u2764") ch = "\u2764\uFE0F";
+            else if (shift) ch = ch.toUpperCase();
+            out += ch;
+            shift = false;
+          }
+        }
+        return out;
+      }
+
+      function encodeStartPayload(kind, title, msg, word) {
+        const parts = [title, msg, word];
+        while (parts.length && !parts[parts.length - 1]) parts.pop();
+        const raw = parts.join("|");
+        if (!raw) return kind;
+        const cPre = kind === "bloom" ? "B_" : (kind === "lilies" ? "L_" : "T_");
+        const uPre = kind === "bloom" ? "b_" : (kind === "lilies" ? "l_" : "t_");
+        const candC = cPre + encodeCompact6(raw);
+        let candU = "";
+        try {
+          const bytes = new TextEncoder().encode(raw);
+          let bin = "";
+          for (const b of bytes) bin += String.fromCharCode(b);
+          candU = uPre + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+        } catch (_) {}
+        const list = [candC, candU].filter((c) => c && c.length <= 64);
+        if (!list.length) return null;
+        return list.reduce((a, b) => (a.length <= b.length ? a : b));
+      }
+
       function decodeStartPayload(s) {
         try {
           const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
@@ -461,14 +544,19 @@
         window.location.replace("./tree.html?gift=1");
         return;
       }
-      if (startParam.startsWith("b_") || startParam.startsWith("l_") || startParam.startsWith("t_")) {
+      if (
+        startParam.startsWith("B_") || startParam.startsWith("L_") || startParam.startsWith("T_") ||
+        startParam.startsWith("b_") || startParam.startsWith("l_") || startParam.startsWith("t_")
+      ) {
         const prefix = startParam.slice(0, 2);
-        const target = prefix === "b_" ? "bloom" : (prefix === "l_" ? "lilies" : "tree");
-        const decoded = decodeStartPayload(startParam.slice(2));
+        const lowPre = prefix.toLowerCase();
+        const target = lowPre === "b_" ? "bloom" : (lowPre === "l_" ? "lilies" : "tree");
+        const isCompact = prefix === prefix.toUpperCase();
+        const decoded = isCompact ? decodeCompact6(startParam.slice(2)) : decodeStartPayload(startParam.slice(2));
         const parts = decoded.split("|");
         const q = new URLSearchParams({ gift: "1" });
-        if (parts.length >= 3) {
-          // New unified 3-slot payload: title|msg|word
+        if (isCompact || parts.length >= 3) {
+          // Unified 3-slot payload: title|msg|word
           if (parts[0]) q.set("title", parts[0]);
           if (parts[1]) q.set("msg", parts[1]);
           if (parts[2]) q.set("word", parts[2]);
@@ -587,15 +675,45 @@
         return `v2|${selected}|${top}|${bottom}|${word}${audio ? "|" + audio : ""}`;
       }
 
+      function buildMiniAppUrl() {
+        const clean = (s) => s.replace(/\|/g, "/").trim();
+        const top = clean(inpTop.value);
+        const bottom = clean(inpBottom.value);
+        const word = clean(inpWord.value);
+        const audio = clean(inpAudio.value);
+        if (audio || !BOT_USERNAME || !MINI_APP_SHORT_NAME) return null;
+        const packed = encodeStartPayload(selected, top, bottom, word);
+        if (!packed) return null;
+        return `https://t.me/${BOT_USERNAME}/${MINI_APP_SHORT_NAME}?startapp=${packed}`;
+      }
+
+      function updateLinkHint() {
+        const mini = buildMiniAppUrl();
+        if (toast.classList.contains("ok")) return;
+        const hasAny = inpTop.value.trim() || inpBottom.value.trim() || inpWord.value.trim() || inpAudio.value.trim();
+        if (!hasAny) {
+          toast.textContent = "Откроется прямо внутри Telegram (Mini App).";
+          return;
+        }
+        if (mini) {
+          toast.textContent = "Откроется прямо внутри Telegram (Mini App).";
+        } else if (inpAudio.value.trim()) {
+          toast.textContent = "С внешней MP3-ссылкой карточка откроется в браузере (для Mini App оставь MP3 пустым).";
+        } else {
+          toast.textContent = "Текст длинноват для Mini App — откроется ссылкой в браузере (сократи до ~55 букв для открытия в Telegram).";
+        }
+      }
+      [inpTop, inpBottom, inpWord, inpAudio].forEach((el) => el.addEventListener("input", updateLinkHint));
+
       btnPreview.addEventListener("click", () => {
         window.location.href = buildPostcardUrl(false);
       });
 
       btnCopy.addEventListener("click", async () => {
-        const url = buildPostcardUrl(true);
+        const url = buildMiniAppUrl() || buildPostcardUrl(true);
         try {
           await navigator.clipboard.writeText(url);
-          showToast("Ссылка скопирована!", true);
+          showToast(url.startsWith("https://t.me/") ? "Mini App ссылка скопирована!" : "Ссылка скопирована!", true);
         } catch (_) {
           showToast(url);
         }
@@ -603,7 +721,7 @@
 
       btnSend.addEventListener("click", () => {
         const shareText = (inpTop.value.trim() || inpBottom.value.trim() || DEFAULTS[selected].shareFallback).replace(/\\n/g, "\n");
-        const fullUrl = buildPostcardUrl(true);
+        const bestUrl = buildMiniAppUrl() || buildPostcardUrl(true);
 
         if (tg && tg.initData && typeof tg.switchInlineQuery === "function") {
           try {
@@ -612,12 +730,13 @@
           } catch (_) {}
         }
 
-        const share = `https://t.me/share/url?url=${encodeURIComponent(fullUrl)}&text=${encodeURIComponent(shareText)}`;
+        const share = `https://t.me/share/url?url=${encodeURIComponent(bestUrl)}&text=${encodeURIComponent(shareText)}`;
         window.open(share, "_blank", "noopener,noreferrer");
         showToast("Открыл отправку в Telegram — выбери чат.", true);
       });
 
       selectKind("bloom");
+      updateLinkHint();
     })();
   </script>
 </body>
