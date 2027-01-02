@@ -211,7 +211,7 @@
 
     .fields {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
     }
 
@@ -387,12 +387,16 @@
     <section class="composer" aria-label="Настройка и отправка открытки">
       <div class="fields">
         <div class="field">
-          <label for="inp-title" id="lbl-title">Заголовок сверху</label>
-          <input id="inp-title" type="text" maxlength="100" placeholder="с тобой даже тишина цветёт" autocomplete="off" />
+          <label for="inp-top" id="lbl-top">Фраза сверху</label>
+          <input id="inp-top" type="text" maxlength="64" placeholder="с тобой даже тишина цветёт" autocomplete="off" />
         </div>
         <div class="field">
-          <label for="inp-word" id="lbl-word">Слово внутри лепестков</label>
-          <input id="inp-word" type="text" maxlength="64" placeholder="люблю тебя" autocomplete="off" />
+          <label for="inp-bottom" id="lbl-bottom">Фраза снизу (через \n — новая строка)</label>
+          <input id="inp-bottom" type="text" maxlength="140" placeholder="необязательно" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="inp-word" id="lbl-word">Слова внутри фигуры</label>
+          <input id="inp-word" type="text" maxlength="96" placeholder="люблю тебя" autocomplete="off" />
         </div>
         <div class="field full">
           <label for="inp-audio">Ссылка на MP3 (необязательно — иначе мягкая встроенная мелодия)</label>
@@ -463,30 +467,47 @@
         const decoded = decodeStartPayload(startParam.slice(2));
         const parts = decoded.split("|");
         const q = new URLSearchParams({ gift: "1" });
-        if (parts[0]) q.set(target === "bloom" ? "title" : "msg", parts[0]);
-        if (parts[1]) q.set("word", parts[1]);
+        if (parts.length >= 3) {
+          // New unified 3-slot payload: title|msg|word
+          if (parts[0]) q.set("title", parts[0]);
+          if (parts[1]) q.set("msg", parts[1]);
+          if (parts[2]) q.set("word", parts[2]);
+        } else {
+          // Backwards-compatible legacy 2-slot payload
+          if (parts[0]) q.set(target === "bloom" ? "title" : "msg", parts[0]);
+          if (parts[1]) q.set("word", parts[1]);
+        }
         window.location.replace(`./${target}.html?${q.toString()}`);
         return;
       }
 
       const DEFAULTS = {
         bloom: {
-          titleLabel: "Заголовок сверху",
-          titlePh: "с тобой даже тишина цветёт",
-          wordLabel: "Слово внутри лепестков",
+          topLabel: "Фраза сверху",
+          topPh: "с тобой даже тишина цветёт",
+          bottomLabel: "Фраза снизу (через \\n — перенос)",
+          bottomPh: "необязательно, например: ты моё тепло",
+          wordLabel: "Слова в лепестках",
           wordPh: "люблю тебя",
+          shareFallback: "с тобой даже тишина цветёт",
         },
         lilies: {
-          titleLabel: "Подпись под букетом",
-          titlePh: "В твоём свете расцветает всё вокруг.",
-          wordLabel: "Слова на лепестках",
+          topLabel: "Фраза сверху (необязательно)",
+          topPh: "например: для самой нежной",
+          bottomLabel: "Фраза снизу (через \\n — перенос)",
+          bottomPh: "В твоём свете расцветает всё вокруг.",
+          wordLabel: "Слова в лепестках",
           wordPh: "ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО СИЯНИЕ",
+          shareFallback: "В твоём свете расцветает всё вокруг.",
         },
         tree: {
-          titleLabel: "Новогоднее поздравление (можно через \\n)",
-          titlePh: "с новым годом, маленькая ❤️",
+          topLabel: "Фраза сверху",
+          topPh: "для тебя",
+          bottomLabel: "Фраза снизу (через \\n — перенос)",
+          bottomPh: "с новым годом, маленькая ❤️",
           wordLabel: "Слова на ветках и сердце",
           wordPh: "я тебя люблю",
+          shareFallback: "для тебя",
         },
       };
 
@@ -495,9 +516,11 @@
         lilies: document.getElementById("card-lilies"),
         tree: document.getElementById("card-tree"),
       };
-      const lblTitle = document.getElementById("lbl-title");
+      const lblTop = document.getElementById("lbl-top");
+      const lblBottom = document.getElementById("lbl-bottom");
       const lblWord = document.getElementById("lbl-word");
-      const inpTitle = document.getElementById("inp-title");
+      const inpTop = document.getElementById("inp-top");
+      const inpBottom = document.getElementById("inp-bottom");
       const inpWord = document.getElementById("inp-word");
       const inpAudio = document.getElementById("inp-audio");
       const btnSend = document.getElementById("btn-send");
@@ -525,8 +548,10 @@
           el.setAttribute("aria-pressed", String(k === kind));
         }
         const d = DEFAULTS[kind];
-        lblTitle.textContent = d.titleLabel;
-        inpTitle.placeholder = d.titlePh;
+        lblTop.textContent = d.topLabel;
+        inpTop.placeholder = d.topPh;
+        lblBottom.textContent = d.bottomLabel;
+        inpBottom.placeholder = d.bottomPh;
         lblWord.textContent = d.wordLabel;
         inpWord.placeholder = d.wordPh;
         if (tg && tg.HapticFeedback) {
@@ -540,10 +565,12 @@
 
       function buildPostcardUrl(absolute) {
         const q = new URLSearchParams({ gift: "1" });
-        const title = inpTitle.value.trim();
+        const top = inpTop.value.trim();
+        const bottom = inpBottom.value.trim();
         const word = inpWord.value.trim();
         const audio = inpAudio.value.trim();
-        if (title) q.set(selected === "bloom" ? "title" : "msg", title);
+        if (top) q.set("title", top);
+        if (bottom) q.set("msg", bottom);
         if (word) q.set("word", word);
         if (audio && /^https:\/\//i.test(audio)) q.set("audio", audio);
         const rel = `./${selected}.html?${q.toString()}`;
@@ -551,11 +578,12 @@
       }
 
       function buildInlineQuery() {
-        const title = inpTitle.value.trim();
+        const top = inpTop.value.trim();
+        const bottom = inpBottom.value.trim();
         const word = inpWord.value.trim();
         const audio = inpAudio.value.trim();
-        if (!title && !word && !audio) return selected;
-        return `${selected}|${title}|${word}${audio ? "|" + audio : ""}`;
+        if (!top && !bottom && !word && !audio) return selected;
+        return `v2|${selected}|${top}|${bottom}|${word}${audio ? "|" + audio : ""}`;
       }
 
       btnPreview.addEventListener("click", () => {
@@ -573,7 +601,7 @@
       });
 
       btnSend.addEventListener("click", () => {
-        const titleText = inpTitle.value.trim() || DEFAULTS[selected].titlePh;
+        const shareText = (inpTop.value.trim() || inpBottom.value.trim() || DEFAULTS[selected].shareFallback).replace(/\\n/g, "\n");
         const fullUrl = buildPostcardUrl(true);
 
         if (tg && tg.initData && typeof tg.switchInlineQuery === "function") {
@@ -583,7 +611,7 @@
           } catch (_) {}
         }
 
-        const share = `https://t.me/share/url?url=${encodeURIComponent(fullUrl)}&text=${encodeURIComponent(titleText)}`;
+        const share = `https://t.me/share/url?url=${encodeURIComponent(fullUrl)}&text=${encodeURIComponent(shareText)}`;
         window.open(share, "_blank", "noopener,noreferrer");
         showToast("Открыл отправку в Telegram — выбери чат.", true);
       });
