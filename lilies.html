@@ -533,6 +533,7 @@
       const rawMsg = (urlParams.get("msg") || urlParams.get("caption") || "").trim().slice(0, 140);
       const rawWord = (urlParams.get("word") || "").trim().slice(0, 64);
       const TITLE_TEXT = rawTitle;
+      const TITLE_CHARS = Array.from(TITLE_TEXT);
       const CAPTION_TEXT = rawMsg
         ? rawMsg.replace(/\\n/g, "\n")
         : "В твоём свете расцветает всё вокруг.";
@@ -541,10 +542,23 @@
         document.body.classList.add("has-title");
         document.title = `${TITLE_TEXT} — 3D ASCII Lilies`;
       }
-      const PHRASE = rawWord ? `${rawWord.toUpperCase()} ` : "ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО СИЯНИЕ МЕЧТА РЯДОМ ";
+      const cleanWord = rawWord.replace(/\uFE0F/g, "");
+      const PHRASE = cleanWord ? `${cleanWord.toUpperCase()} ` : "ЛЮБОВЬ НЕЖНОСТЬ ТЕПЛО СИЯНИЕ МЕЧТА РЯДОМ ";
       const PHRASE_CHARS = Array.from(PHRASE).map((ch) => (ch === " " ? " " : ch));
       const cleanAmbient = Array.from(PHRASE.replace(/\s+/g, ""));
       const AMBIENT_CHARS = cleanAmbient.length ? cleanAmbient : Array.from("ЛЮБОВЬНЕЖНОСТЬТЕПЛО");
+      const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      if (rawMsg) {
+        const flatMsg = escHtml(CAPTION_TEXT.replace(/\n/g, " / "));
+        const wIdx = CODE_LINES.findIndex((l) => l.includes("const</span> wish"));
+        if (wIdx >= 0) lineEls[wIdx].innerHTML = `<span class="ln">${wIdx + 1}</span><span><span class="tk-kw">const</span> wish <span class="tk-op">=</span> <span class="tk-str">"${flatMsg}"</span>;</span>`;
+        const mIdx = CODE_LINES.findIndex((l) => l.includes("const</span> message"));
+        if (mIdx >= 0) lineEls[mIdx].innerHTML = `<span class="ln">${mIdx + 1}</span><span><span class="tk-kw">const</span> message <span class="tk-op">=</span> <span class="tk-str">"${flatMsg}"</span>;</span>`;
+      }
+      if (rawWord) {
+        const lIdx = CODE_LINES.findIndex((l) => l.includes("const</span> letters"));
+        if (lIdx >= 0) lineEls[lIdx].innerHTML = `<span class="ln">${lIdx + 1}</span><span><span class="tk-kw">const</span> letters <span class="tk-op">=</span> [...<span class="tk-str">"${escHtml(rawWord.toUpperCase())}"</span>];</span>`;
+      }
       const MONO_FONT = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim();
 
       const CYCLE_SEC = 19.2;
@@ -577,7 +591,7 @@
         pMat.push(mat);
         pSeed.push(seed);
         vx.push(velX); vy.push(velY); vz.push(velZ);
-        pChar.push(AMBIENT_CHARS[Math.floor(rand() * AMBIENT_CHARS.length)].charCodeAt(0));
+        pChar.push(AMBIENT_CHARS[Math.floor(rand() * AMBIENT_CHARS.length)].codePointAt(0));
         pNodeY.push(nodeY !== undefined ? nodeY : by);
       }
 
@@ -951,7 +965,7 @@
       const gBuf = new Uint8Array(COLS * ROWS);
       const bBuf = new Uint8Array(COLS * ROWS);
       const aBuf = new Float32Array(COLS * ROWS);
-      const cBuf = new Uint16Array(COLS * ROWS);
+      const cBuf = new Uint32Array(COLS * ROWS);
 
       // Continuous free-flight particles buffer for unclipped upward scatter
       const freeParticles = [];
@@ -1109,7 +1123,7 @@
           if (fz <= zbuf[idx]) continue;
 
           const lIdx = (sx + sy * 13) % letterLen;
-          const chCode = PHRASE_CHARS[lIdx].charCodeAt(0);
+          const chCode = PHRASE_CHARS[lIdx].codePointAt(0);
           zbuf[idx] = fz;
           if (chCode === 32) {
             aBuf[idx] = 0;
@@ -1193,7 +1207,7 @@
             if (al <= 0.02 || cBuf[idx] === 0) continue;
             const pxScr = Math.round(gridOx + (c + 0.5) * cellW);
             sharpCtx.fillStyle = `rgba(${rBuf[idx]},${gBuf[idx]},${bBuf[idx]},${al.toFixed(3)})`;
-            sharpCtx.fillText(String.fromCharCode(cBuf[idx]), pxScr, pyScr);
+            sharpCtx.fillText(String.fromCodePoint(cBuf[idx]), pxScr, pyScr);
           }
         }
 
@@ -1201,7 +1215,7 @@
         for (let i = 0; i < freeParticles.length; i++) {
           const fp = freeParticles[i];
           sharpCtx.fillStyle = `rgba(${fp.r},${fp.g},${fp.b},${fp.a.toFixed(3)})`;
-          sharpCtx.fillText(String.fromCharCode(fp.ch), fp.x, fp.y);
+          sharpCtx.fillText(String.fromCodePoint(fp.ch), fp.x, fp.y);
         }
 
         // Composite onto pure black canvas with tight crisp halo (zero ghosting!)
@@ -1230,9 +1244,9 @@
         ctx.drawImage(sharpCanvas, 0, 0);
 
         // Update optional top typed header + wish caption fade
-        if (TITLE_TEXT) {
-          const chars = Math.floor(clamp((t - 0.1) / 0.11, 0, TITLE_TEXT.length));
-          const nextTitle = TITLE_TEXT.slice(0, chars);
+        if (TITLE_CHARS.length) {
+          const chars = Math.floor(clamp((t - 0.1) / 0.11, 0, TITLE_CHARS.length));
+          const nextTitle = TITLE_CHARS.slice(0, chars).join("");
           if (typedTitleEl.textContent !== nextTitle) typedTitleEl.textContent = nextTitle;
         }
         const capIn = smoothstep(5.8, 7.2, t);
