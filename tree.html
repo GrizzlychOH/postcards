@@ -436,13 +436,13 @@
       const rawWord = (urlParams.get("word") || "").trim().slice(0, 96);
 
       const TITLE_TEXT = rawTitle || "для тебя";
+      const TITLE_CHARS = Array.from(TITLE_TEXT);
       const WISH_TEXT = rawMsg
         ? rawMsg.replace(/\\n/g, "\n")
         : "с новым годом, маленькая ❤️\nследующую ёлку уже вместе\nнаряжать будем)";
-      const TREE_PHRASE = rawWord
-        ? `${rawWord} `
-        : "я тебя люблю  i love you  ich liebe dich  te amo  je t'aime  ti amo  seni seviyorum  я тебе кохаю  kocham cię  ";
-      const HEART_PHRASE = rawWord ? `${rawWord} ` : "я тебя люблю ";
+      const cleanWord = rawWord.replace(/\uFE0F/g, "");
+      const TREE_PHRASE = cleanWord ? `${cleanWord} ` : "я тебя люблю ";
+      const HEART_PHRASE = cleanWord ? `${cleanWord} ` : "я тебя люблю ";
 
       document.getElementById("wish-text").textContent = WISH_TEXT;
       if (rawTitle) document.title = `${TITLE_TEXT} — 3D ASCII Tree`;
@@ -473,6 +473,14 @@
         codeScroll.appendChild(div);
         return div;
       });
+
+      const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      if (rawWord) {
+        const wIdx = CODE_LINES.findIndex((l) => l.includes("const</span> words"));
+        if (wIdx >= 0) {
+          lineEls[wIdx].innerHTML = `<span class="ln">${wIdx + 1}</span><span><span class="tk-kw">const</span> words <span class="tk-op">=</span> <span class="tk-str">"${escHtml(rawWord)}"</span></span>`;
+        }
+      }
 
       let lastActiveLine = -1;
       function updateCodeHighlight(t) {
@@ -825,7 +833,7 @@
       const gBuf = new Uint8Array(COLS * ROWS);
       const bBuf = new Uint8Array(COLS * ROWS);
       const aBuf = new Float32Array(COLS * ROWS);
-      const cBuf = new Uint16Array(COLS * ROWS);
+      const cBuf = new Uint32Array(COLS * ROWS);
       // Inter-tier / inter-lobe relief buffers (makes middle branches razor-clear while rotating!)
       const kindBuf = new Uint8Array(COLS * ROWS); // 0=empty, 1=frond, 2=core, 3=heart
       const tierBuf = new Int16Array(COLS * ROWS);
@@ -1097,9 +1105,9 @@
             const lIdx = (sx + sy * 17) % TREE_CHARS.length;
             const ch = TREE_CHARS[lIdx];
             if (!p.isCore && p.isFrost && tw > 0.80 && p.u > 0.62) {
-              cBuf[idx] = "✦".charCodeAt(0);
+              cBuf[idx] = "✦".codePointAt(0);
             } else {
-              cBuf[idx] = (ch === " " ? "·" : ch).charCodeAt(0);
+              cBuf[idx] = (ch === " " ? "·" : ch).codePointAt(0);
             }
           }
 
@@ -1224,7 +1232,7 @@
 
             const lIdx = (sx + sy * 5) % HEART_CHARS.length;
             const ch = HEART_CHARS[lIdx];
-            cBuf[idx] = (ch === " " ? "♥" : ch).charCodeAt(0);
+            cBuf[idx] = (ch === " " ? "♥" : ch).codePointAt(0);
           }
         }
 
@@ -1332,7 +1340,7 @@
             if (al <= 0.02 || cBuf[idx] === 0) continue;
             const pxScr = Math.round(gridOx + (c + 0.5) * cellW);
             sharpCtx.fillStyle = `rgba(${rBuf[idx]},${gBuf[idx]},${bBuf[idx]},${al.toFixed(3)})`;
-            sharpCtx.fillText(String.fromCharCode(cBuf[idx]), pxScr, pyScr);
+            sharpCtx.fillText(String.fromCodePoint(cBuf[idx]), pxScr, pyScr);
           }
         }
 
@@ -1390,13 +1398,14 @@
         ctx.drawImage(sharpCanvas, 0, 0);
 
         // Update UI typing header, code card fade, and New Year wish reveal
-        const typedLen = Math.floor(clamp((t - 0.1) / 0.08, 0, TITLE_TEXT.length));
-        const nextTitle = TITLE_TEXT.slice(0, typedLen);
+        const typedLen = Math.floor(clamp((t - 0.1) / 0.08, 0, TITLE_CHARS.length));
+        const nextTitle = TITLE_CHARS.slice(0, typedLen).join("");
         if (typedTitleEl.textContent !== nextTitle) typedTitleEl.textContent = nextTitle;
 
         if (!isEmbed) {
           const fadeChrome = t >= 11.2;
-          titleWrapEl.style.opacity = fadeChrome ? "0" : "1";
+          // Keep custom ?title= visible during the final wish; fade only default "для тебя"
+          titleWrapEl.style.opacity = (fadeChrome && !rawTitle) ? "0" : "1";
           if (!codeManuallyHidden) {
             codeCardEl.classList.toggle("is-faded", fadeChrome);
           }
