@@ -382,7 +382,7 @@
     </div>
 
     <div class="canvas-wrap" id="canvas-wrap">
-      <canvas id="scene" role="img" aria-label="3D-цветок розы, собранный из повторяющихся символов «для тебя», медленно раскрывается, вращается в розовом свечении и рассыпается частицами вправо."></canvas>
+      <canvas id="scene" role="img" aria-label="3D-цветок розы, собранный из повторяющихся символов «люблю тебя», медленно раскрывается, вращается в розовом свечении и рассыпается частицами вправо."></canvas>
     </div>
 
     <p class="caption" id="caption"></p>
@@ -532,10 +532,13 @@
       const rawMsg = (urlParams.get("msg") || urlParams.get("caption") || "").trim().slice(0, 140);
       const rawWord = (urlParams.get("word") || "").trim().slice(0, 48);
       const TITLE_TEXT = rawTitle || "с тобой даже тишина цветёт";
+      const TITLE_CHARS = Array.from(TITLE_TEXT);
       const CAPTION_TEXT = rawMsg ? rawMsg.replace(/\\n/g, "\n") : "";
-      const WORD = rawWord
-        ? (rawWord.replace(/\s+/g, "•").replace(/•+$/g, "") + "•")
+      const cleanWord = rawWord.replace(/\uFE0F/g, "");
+      const WORD = cleanWord
+        ? (cleanWord.replace(/\s+/g, "•").replace(/•+$/g, "") + "•")
         : "люблю•тебя•";
+      const WORD_CHARS = Array.from(WORD);
       if (rawTitle) document.title = `${TITLE_TEXT} — ASCII Rose`;
       if (CAPTION_TEXT) {
         document.body.classList.add("has-msg");
@@ -667,7 +670,7 @@
       let rBuf = new Uint8Array(COLS * ROWS);
       let gBuf = new Uint8Array(COLS * ROWS);
       let bBuf = new Uint8Array(COLS * ROWS);
-      let charBuf = new Uint16Array(COLS * ROWS);
+      let charBuf = new Uint32Array(COLS * ROWS);
       let isStamenBuf = new Uint8Array(COLS * ROWS);
       let petalBuf = new Uint8Array(COLS * ROWS);
       let hueBuf = new Float32Array(COLS * ROWS);
@@ -870,7 +873,7 @@
                 petalBuf[idx] = l * 10 + i + 1;
                 hueBuf[idx] = meta.hueShift;
 
-                charBuf[idx] = WORD.charCodeAt((sx + sy * 3) % WORD.length);
+                charBuf[idx] = WORD_CHARS[(sx + sy * 3) % WORD_CHARS.length].codePointAt(0);
               }
             }
           }
@@ -958,7 +961,7 @@
               rBuf[idx] = 255;
               gBuf[idx] = Math.round(206 + 32 * twinkle);
               bBuf[idx] = Math.round(78 + 44 * twinkle);
-              charBuf[idx] = WORD.charCodeAt((sx + sy * 3) % WORD.length);
+              charBuf[idx] = WORD_CHARS[(sx + sy * 3) % WORD_CHARS.length].codePointAt(0);
             }
           }
         }
@@ -989,7 +992,7 @@
               life: 1.4 + rand() * 1.45,
               age: 0,
               alpha: 1,
-              ch: String.fromCharCode(charBuf[idx]),
+              ch: String.fromCodePoint(charBuf[idx]),
               r: rBuf[idx],
               g: gBuf[idx],
               b: bBuf[idx],
@@ -1038,7 +1041,7 @@
               const px = Math.round(gridOx + (c + 0.5) * cellW);
               const alpha = isStamenBuf[idx] ? clamp(sh, 0, 1) : clamp(0.16 + sh * 0.84, 0, 1);
               sharpCtx.fillStyle = `rgba(${rBuf[idx]},${gBuf[idx]},${bBuf[idx]},${alpha.toFixed(3)})`;
-              sharpCtx.fillText(String.fromCharCode(charBuf[idx]), px, py);
+              sharpCtx.fillText(String.fromCodePoint(charBuf[idx]), px, py);
             }
           }
         } else if (particles) {
@@ -1087,8 +1090,8 @@
       // Header typing effect ("для тебя:")
       // ------------------------------------------------------------------
       function updateTypedTitle(t) {
-        const chars = Math.floor(clamp((t - 0.12) / 0.19, 0, TITLE_TEXT.length));
-        const next = TITLE_TEXT.slice(0, chars);
+        const chars = Math.floor(clamp((t - 0.12) / 0.19, 0, TITLE_CHARS.length));
+        const next = TITLE_CHARS.slice(0, chars).join("");
         if (typedTitleEl.textContent !== next) {
           typedTitleEl.textContent = next;
         }
