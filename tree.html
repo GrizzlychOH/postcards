@@ -801,7 +801,7 @@
           hueMix: rand(), // 0 = warm honey gold, 1 = sparkling champagne white
           phase: rand() * Math.PI * 2,
           freq: 2.2 + rand() * 3.8,
-          glyph: !isCore && rand() < 0.18 ? (rand() < 0.5 ? "⋆" : "·") : "",
+          glyph: !isCore && rand() < 0.14 ? "·" : "",
         });
       }
 
@@ -1104,11 +1104,8 @@
 
             const lIdx = (sx + sy * 17) % TREE_CHARS.length;
             const ch = TREE_CHARS[lIdx];
-            if (!p.isCore && p.isFrost && tw > 0.80 && p.u > 0.62) {
-              cBuf[idx] = "✦".codePointAt(0);
-            } else {
-              cBuf[idx] = (ch === " " ? "·" : ch).codePointAt(0);
-            }
+            // Keep crisp letters only (twinkle via brightness/frost color — never blocky fallback "✦" diamonds!)
+            cBuf[idx] = (ch === " " ? "·" : ch).codePointAt(0);
           }
 
           // 1b) Z-buffer Inter-Tier Overhang Shadow AO & Crisp Branch-Tip Contour Rim!
