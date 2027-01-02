@@ -578,10 +578,11 @@
       }
 
       function buildInlineQuery() {
-        const top = inpTop.value.trim();
-        const bottom = inpBottom.value.trim();
-        const word = inpWord.value.trim();
-        const audio = inpAudio.value.trim();
+        const clean = (s) => s.replace(/\|/g, "/").trim();
+        const top = clean(inpTop.value);
+        const bottom = clean(inpBottom.value);
+        const word = clean(inpWord.value);
+        const audio = clean(inpAudio.value);
         if (!top && !bottom && !word && !audio) return selected;
         return `v2|${selected}|${top}|${bottom}|${word}${audio ? "|" + audio : ""}`;
       }
