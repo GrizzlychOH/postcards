@@ -131,8 +131,9 @@
       letter-spacing: 0.03em;
       color: rgba(245, 240, 244, 0.94);
       text-shadow: 0 0 14px rgba(255, 130, 178, 0.20);
-      white-space: pre;
+      white-space: pre-wrap;
       text-align: center;
+      max-width: min(560px, 92vw);
     }
 
     .caret {
@@ -178,6 +179,28 @@
     canvas#scene {
       width: 100%;
       height: 100%;
+      display: block;
+    }
+
+    /* Optional custom bottom wish caption (shown only when ?msg= is supplied) */
+    .caption {
+      display: none;
+      flex: 0 0 auto;
+      margin: 2px 0 12px;
+      font-family: var(--sans);
+      font-size: clamp(14px, 2.1vw, 17px);
+      font-weight: 400;
+      line-height: 1.45;
+      letter-spacing: 0.015em;
+      color: rgba(248, 236, 242, 0.90);
+      text-align: center;
+      white-space: pre-line;
+      max-width: min(520px, 94vw);
+      text-shadow: 0 0 16px rgba(255, 111, 163, 0.22);
+      pointer-events: none;
+      z-index: 4;
+    }
+    body.has-msg .caption {
       display: block;
     }
 
@@ -327,7 +350,8 @@
 
     body.is-embed .hud,
     body.is-embed .code-card,
-    body.is-embed .title-wrap {
+    body.is-embed .title-wrap,
+    body.is-embed .caption {
       display: none;
     }
     body.is-embed .stage {
@@ -360,6 +384,8 @@
     <div class="canvas-wrap" id="canvas-wrap">
       <canvas id="scene" role="img" aria-label="3D-цветок розы, собранный из повторяющихся символов «для тебя», медленно раскрывается, вращается в розовом свечении и рассыпается частицами вправо."></canvas>
     </div>
+
+    <p class="caption" id="caption"></p>
 
     <section class="code-card" id="code-card" aria-label="Иллюстративный код анимации bloom.py">
       <div class="code-header">
@@ -503,12 +529,31 @@
       // Custom text & audio from URL query params (safe textContent / canvas fillText only)
       const urlParams = new URLSearchParams(window.location.search);
       const rawTitle = (urlParams.get("title") || "").trim().slice(0, 64);
-      const rawWord = (urlParams.get("word") || "").trim().slice(0, 32);
+      const rawMsg = (urlParams.get("msg") || urlParams.get("caption") || "").trim().slice(0, 140);
+      const rawWord = (urlParams.get("word") || "").trim().slice(0, 48);
       const TITLE_TEXT = rawTitle || "с тобой даже тишина цветёт";
+      const CAPTION_TEXT = rawMsg ? rawMsg.replace(/\\n/g, "\n") : "";
       const WORD = rawWord
         ? (rawWord.replace(/\s+/g, "•").replace(/•+$/g, "") + "•")
         : "люблю•тебя•";
       if (rawTitle) document.title = `${TITLE_TEXT} — ASCII Rose`;
+      if (CAPTION_TEXT) {
+        document.body.classList.add("has-msg");
+        document.getElementById("caption").textContent = CAPTION_TEXT;
+      }
+      const escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      if (rawWord) {
+        const wIdx = CODE_LINES.findIndex((l) => l.startsWith("WORD "));
+        if (wIdx >= 0) {
+          lineEls[wIdx].innerHTML = `<span class="ln">${wIdx + 1}</span><span>WORD <span class="tk-op">=</span> <span class="tk-str">"${escHtml(rawWord)} "</span></span>`;
+        }
+      }
+      if (rawTitle) {
+        const tIdx = CODE_LINES.findIndex((l) => l.includes("Screen(title"));
+        if (tIdx >= 0) {
+          lineEls[tIdx].innerHTML = `<span class="ln">${tIdx + 1}</span><span>    screen <span class="tk-op">=</span> Screen(title<span class="tk-op">=</span><span class="tk-str">"${escHtml(TITLE_TEXT)}"</span>)</span>`;
+        }
+      }
       const CYCLE_SEC = 15.0;
       const DISSOLVE_START = 10.6;
 
