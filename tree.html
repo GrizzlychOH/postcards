@@ -127,12 +127,14 @@
 
     .typed-title {
       font-family: var(--mono);
-      font-size: clamp(17px, 2.9vw, 24px);
+      font-size: clamp(16px, 2.8vw, 24px);
       font-weight: 400;
       letter-spacing: 0.04em;
       color: rgba(244, 246, 245, 0.94);
       text-shadow: 0 0 14px rgba(120, 232, 178, 0.20);
-      white-space: pre;
+      white-space: pre-wrap;
+      text-align: center;
+      max-width: min(560px, 92vw);
     }
 
     .caret {
@@ -429,8 +431,8 @@
       const isEmbed = urlParams.get("embed") === "1";
       if (isEmbed) document.body.classList.add("is-embed");
       if (urlParams.get("gift") === "1") document.body.classList.add("is-gift");
-      const rawTitle = (urlParams.get("title") || "").trim().slice(0, 48);
-      const rawMsg = (urlParams.get("msg") || urlParams.get("caption") || "").trim().slice(0, 120);
+      const rawTitle = (urlParams.get("title") || "").trim().slice(0, 64);
+      const rawMsg = (urlParams.get("msg") || urlParams.get("caption") || "").trim().slice(0, 140);
       const rawWord = (urlParams.get("word") || "").trim().slice(0, 96);
 
       const TITLE_TEXT = rawTitle || "для тебя";
@@ -443,7 +445,8 @@
       const HEART_PHRASE = rawWord ? `${rawWord} ` : "я тебя люблю ";
 
       document.getElementById("wish-text").textContent = WISH_TEXT;
-      if (rawMsg) document.title = `${rawMsg.split(/\n|\\n/)[0]} — 3D ASCII Tree`;
+      if (rawTitle) document.title = `${TITLE_TEXT} — 3D ASCII Tree`;
+      else if (rawMsg) document.title = `${rawMsg.split(/\n|\\n/)[0]} — 3D ASCII Tree`;
 
       // ------------------------------------------------------------------
       // wish.ts code snippet synced to animation timeline
